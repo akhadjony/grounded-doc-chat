@@ -150,7 +150,7 @@ document**.
 
 | Not tested | Why / mitigation |
 | --- | --- |
-| The CI workflow (`.github/workflows/ci.yml`) | The repository has no remote here. It runs the same commands as above; its YAML was validated |
+| The CI workflow (`.github/workflows/ci.yml`) | The repository has no remote here, so it has not run on GitHub yet. It runs the same commands as above. Its YAML was validated, its check job was rehearsed in a clean `node:24` container (npm 11.19, which blocks install scripts), and an emulated linux/amd64 build showed the x64 runtime loads |
 | Load: many concurrent users, thousands of SSE connections, multiple API replicas | Designed for it (stateless API, Redis-backed streams, no sticky sessions) but not measured. Next: k6 or autocannon scripts and a Grafana board for queue depth and time to first token |
 | Encrypted PDFs (`PDF_ENCRYPTED`) | No fixture (pdf-lib can't encrypt); the code maps PDF.js's `PasswordException` |
 | Very large documents (hundreds of pages, 20 MB PDFs) | Limits are enforced and tested with small values; throughput at the limit wasn't measured |

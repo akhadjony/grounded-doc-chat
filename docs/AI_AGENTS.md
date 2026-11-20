@@ -119,6 +119,19 @@ Grouped by the safety net that caught them, because that is the useful lesson.
     same sleep stretched one integration test past its timeout; it passed on rerun in 1.2 s, and the
     power log confirmed the sleep. It was the environment, not the code.)
 
+### Caught by a review before the first push
+
+16. **CI actions written from memory.** npm packages were looked up before use, but the workflow's
+    `actions/checkout` and `actions/setup-node` were written as `@v4` from memory: three major
+    versions behind, on GitHub's deprecated Node 20 runtime. A review of the never-run workflow
+    before the first push caught it (now v7). The same review then overreached. The agent read
+    onnxruntime-node's install script, saw that on linux/x64 it downloads 236 MB of CUDA libraries,
+    and added a variable to skip it. An emulated linux/amd64 build showed that the npm in the image
+    and in CI (11.19) already blocks dependency install scripts unless `package.json` allows them, so
+    that download could not happen. The variable was dropped. `allowScripts` now denies the four
+    install scripts explicitly instead (none is needed: native code comes from prebuilt platform
+    packages), which records the decision and silences npm's warning.
+
 ### Wrong tests, fixed without weakening them
 
 The agent also wrote tests whose expectations were wrong. AGENTS.md forbids silently weakening
@@ -149,5 +162,7 @@ Would change:
 - Add CI from the first commit, not at the end (the workflow in `.github/workflows/ci.yml` now runs
   typecheck, lint, both test suites and the Docker build), so that item 9 could not have happened at
   all. A retrieval-eval threshold would be the next gate.
+- Look up every version, CI actions included, and test a fix with the tool that will run it before
+  believing it (item 16).
 - Ask a second agent (or a person) for an adversarial review of each slice. In this session,
   self-review and tests did that job.

@@ -65,6 +65,7 @@ The plan held. The commit history maps to the tasks one to one; read it with
 | 10 | `test: smoke test, labelled evaluation…`, `fix(answering): handle 【n】…` | Live runs with gpt-oss found an off-protocol citation format; fixed and re-measured |
 | 11 | `docs: …` (final commits) | CI workflow added at the end; it should have come with task 1 (see AI_AGENTS.md) |
 | 12 | `fix(ingestion): keep sentences…`, `feat(answering): Claude cites our own citable units` | First live Claude run: quotes carried heading lines and whole tables; fixed and re-measured (27% → 0% of quotes with headings) |
+| 13 | `ci: …actions v7…`, `build: deny dependency install scripts…` | Review of the never-run CI workflow before the first push: its actions were three majors behind. npm 11.19 blocks dependency install scripts; the four in the tree are now denied explicitly |
 
 ## If there were more time
 
