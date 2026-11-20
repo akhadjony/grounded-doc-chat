@@ -95,3 +95,65 @@ export async function getChunksByIds(db: Queryable, documentId: string, ids: str
 export function toVectorLiteral(vector: number[]): string {
   return `[${vector.join(',')}]`;
 }
+
+export async function countChunks(db: Queryable, documentId: string): Promise<number> {
+  const { rows } = await db.query<{ n: number }>(
+    'SELECT count(*)::int AS n FROM chunks WHERE document_id = $1',
+    [documentId],
+  );
+  return rows[0]?.n ?? 0;
+}
+
+export interface ScoredChunkId {
+  id: string;
+  score: number;
+}
+
+/**
+ * Full-text search within one document. The question's stemmed lexemes are OR-ed together:
+ * `plainto_tsquery` would AND every word, so natural-language questions would rarely match.
+ * Stopword-only questions produce no query and no results.
+ */
+export async function searchLexical(
+  db: Queryable,
+  documentId: string,
+  query: string,
+  limit: number,
+): Promise<ScoredChunkId[]> {
+  const { rows } = await db.query<ScoredChunkId>(
+    `WITH q AS (
+       SELECT to_tsquery('simple', string_agg(quote_literal(lexeme), ' | ')) AS query
+       FROM unnest(to_tsvector('english', $2))
+     )
+     SELECT c.id, ts_rank(c.search_vector, q.query, 1) AS score
+     FROM chunks c, q
+     WHERE c.document_id = $1 AND q.query IS NOT NULL AND c.search_vector @@ q.query
+     ORDER BY score DESC, c.ordinal
+     LIMIT $3`,
+    [documentId, query, limit],
+  );
+  return rows;
+}
+
+/**
+ * Exact cosine search over one document's chunks. A document has tens to hundreds of chunks, so a
+ * filtered sequential scan is fast and exact; an ANN index over all documents would have to
+ * post-filter by document (see docs/DESIGN.md §4.4).
+ */
+export async function searchVector(
+  db: Queryable,
+  documentId: string,
+  embedding: number[],
+  model: string,
+  limit: number,
+): Promise<ScoredChunkId[]> {
+  const { rows } = await db.query<ScoredChunkId>(
+    `SELECT id, 1 - (embedding <=> $2::vector) AS score
+     FROM chunks
+     WHERE document_id = $1 AND embedding_model = $3 AND embedding IS NOT NULL
+     ORDER BY embedding <=> $2::vector, ordinal
+     LIMIT $4`,
+    [documentId, toVectorLiteral(embedding), model, limit],
+  );
+  return rows;
+}
