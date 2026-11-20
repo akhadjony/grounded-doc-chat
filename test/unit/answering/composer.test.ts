@@ -64,6 +64,19 @@ describe('AnswerComposer', () => {
     });
   });
 
+  it('drops a quote-less passage reference and marks the answer unverified', () => {
+    const { result } = run([
+      text('It processes far fewer documents than the others'),
+      cite(7, ''),
+      text('.'),
+    ]);
+    expect(result).toMatchObject({
+      content: 'It processes far fewer documents than the others.',
+      answerStatus: 'unverified',
+      droppedQuotes: 1,
+    });
+  });
+
   it('detects the NOT_FOUND sentinel even when split across tokens, and strips it', () => {
     const { result } = run([
       text('NOT_'),

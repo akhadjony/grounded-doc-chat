@@ -59,6 +59,24 @@ describe('InlineCitationParser', () => {
     );
   });
 
+  it('turns a quote-less 【n】 reference into a citation that can be dropped, even when split', () => {
+    const expected: ModelEvent[] = [
+      { type: 'text', text: 'far lower than the other baselines' },
+      { type: 'citation', passageIndex: 7, quote: '' },
+      { type: 'text', text: '.' },
+    ];
+    expect(parse(['far lower than the other baselines【7】.'])).toEqual(expected);
+    expect(parse(['far lower than the other bas', 'elines【7', '】.'])).toEqual(expected);
+    expect(parse(['See 【3†L1-L4】 x'])).toMatchObject([
+      { text: 'See ' },
+      { passageIndex: 3 },
+      { text: ' x' },
+    ]);
+    expect(parse(['an unclosed 【 bracket stays text'])).toEqual([
+      { type: 'text', text: 'an unclosed 【 bracket stays text' },
+    ]);
+  });
+
   it('treats a tag without a passage, or an unclosed tag, as text', () => {
     expect(parse(['<cite>no passage</cite> ok'])).toEqual([
       { type: 'text', text: '<cite>no passage</cite> ok' },

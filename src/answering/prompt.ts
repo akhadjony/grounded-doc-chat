@@ -14,6 +14,8 @@ export function buildSystemPrompt(documentTitle: string, protocol: CitationProto
           'Support every factual statement with a citation placed right after the sentence it supports:',
           '<cite passage="N">exact words copied from passage N</cite>',
           'The words inside the tag must be copied verbatim from that passage: one sentence or a shorter span, at most about 40 words. Use one tag per quote; several tags are fine.',
+          'Example: The models were trained for 36 hours <cite passage="4">Models were trained on 8 NVIDIA A100 GPUs for 36 hours.</cite>',
+          'Use only this format. Never cite with [1], 【1】, footnotes or passage numbers alone: a citation without the quoted words is discarded.',
         ].join('\n');
 
   return `You are a research assistant. You answer questions about one document, titled "${sanitize(documentTitle)}", using only the passages from it that are provided with each question.
