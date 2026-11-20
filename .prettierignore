@@ -1,0 +1,9 @@
+node_modules
+dist
+coverage
+.cache
+package-lock.json
+docs/openapi.json
+test/fixtures
+eval
+*.md
