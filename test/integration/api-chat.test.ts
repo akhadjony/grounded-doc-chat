@@ -279,6 +279,26 @@ describe('chat API: question to streamed, grounded answer', () => {
     expect(again.json()).toMatchObject({ error: { code: 'MESSAGE_NOT_RETRYABLE' } });
   });
 
+  it('ends the stream with an error when the document is deleted mid-answer', async () => {
+    model.current = new FakeChatModel({ tokenDelayMs: 20 });
+    const doc = await readyDocument();
+    const chatId = await newChat(doc.id);
+    const { body } = await ask(chatId, 'How many questions does LongQA-Bench contain?');
+    const listening = readSse(baseUrl + body.streamUrl);
+    await waitFor(
+      async () =>
+        (await app.inject({ url: `/v1/messages/${body.assistantMessage.id}` })).json<Message>().status ===
+        'streaming',
+    );
+    expect((await app.inject({ method: 'DELETE', url: `/v1/documents/${doc.id}` })).statusCode).toBe(204);
+
+    const events = await listening;
+    expect(events.at(-1)?.event).toBe('error');
+    expect(['DOCUMENT_UNAVAILABLE', 'MESSAGE_NOT_FOUND']).toContain(
+      (events.at(-1)!.data as { code: string }).code,
+    );
+  });
+
   it('validates input and ids', async () => {
     const doc = await readyDocument();
     const chatId = await newChat(doc.id);

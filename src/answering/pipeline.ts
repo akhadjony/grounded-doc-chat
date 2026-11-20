@@ -166,7 +166,16 @@ export async function generateAnswer(deps: AnswerDeps, job: AnswerJob): Promise<
       await touchChat(tx, message.chat_id);
       return row;
     });
-    if (!completed) return 'skipped'; // deleted while we were generating
+    if (!completed) {
+      // The chat or document was deleted (or the answer was failed by the sweeper) meanwhile:
+      // nothing to store, but listeners must not keep waiting.
+      await events.publish('error', {
+        code: 'DOCUMENT_UNAVAILABLE',
+        message: 'The chat or document was deleted while the answer was being generated.',
+        retryable: false,
+      });
+      return 'skipped';
+    }
 
     const citations = (await listCitations(pool, [message.id])).get(message.id) ?? [];
     await events.publish('done', { message: toMessageDto(completed, citations) });

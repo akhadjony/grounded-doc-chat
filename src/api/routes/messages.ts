@@ -3,7 +3,7 @@ import type { ServerResponse } from 'node:http';
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 import { Type } from 'typebox';
 import type { Redis } from 'ioredis';
-import { Errors } from '../../errors.js';
+import { AppError, Errors } from '../../errors.js';
 import { findMessage, listCitations, type MessageWithContext } from '../../db/messages.repo.js';
 import { retryAnswer, type ChatServiceDeps } from '../../answering/chat-service.js';
 import {
@@ -17,7 +17,6 @@ import { createRedis } from '../../queue/redis.js';
 import { toMessageDto } from '../../dto.js';
 import { ErrorResponses, MessageDto, MessageParams, RetryAnswerResponse } from '../schemas.js';
 
-const HEARTBEAT_MS = 15_000;
 const LAST_EVENT_ID = /^\d+-\d+$/;
 
 export const messageRoutes: FastifyPluginAsyncTypebox<ChatServiceDeps> = async (app, deps) => {
@@ -113,7 +112,8 @@ export const messageRoutes: FastifyPluginAsyncTypebox<ChatServiceDeps> = async (
         if (!res.writableEnded) res.end();
       };
       openStreams.add(close);
-      request.raw.on('close', close);
+      // The response's 'close' is the reliable signal that the client went away.
+      res.on('close', close);
 
       try {
         reader = createRedis(config.redisUrl, 'blocking', 'sse-reader');
@@ -126,7 +126,7 @@ export const messageRoutes: FastifyPluginAsyncTypebox<ChatServiceDeps> = async (
         while (!closed) {
           let entries: StreamEntry[] | null;
           try {
-            entries = await readStreamEntries(reader, key, lastId, HEARTBEAT_MS);
+            entries = await readStreamEntries(reader, key, lastId, config.answers.sseHeartbeatMs);
           } catch (err) {
             if (closed) break;
             request.log.warn({ err }, 'answer stream read failed');
@@ -135,7 +135,7 @@ export const messageRoutes: FastifyPluginAsyncTypebox<ChatServiceDeps> = async (
           }
           if (closed) break;
           if (entries === null) {
-            // 15 s without events: heartbeat for proxies, and make sure the answer did not finish
+            // No events for a heartbeat interval (15 s): keep proxies happy, and make sure the answer did not finish
             // without events (e.g. the sweeper failed a dead job before it published anything).
             res.write(': keep-alive\n\n');
             const current = await loadMessage(request.user.id, message.id);
@@ -152,6 +152,20 @@ export const messageRoutes: FastifyPluginAsyncTypebox<ChatServiceDeps> = async (
             terminal ||= TERMINAL_EVENTS.has(entry.event);
           }
           if (terminal) break;
+        }
+      } catch (error) {
+        // After hijack Fastify can no longer send an error response: end the stream with a terminal
+        // event instead (e.g. the message was deleted while the client was listening).
+        if (!closed) {
+          const notFound = error instanceof AppError && error.statusCode === 404;
+          if (!notFound) request.log.error({ err: error }, 'answer stream failed');
+          res.write(
+            `event: error\ndata: ${JSON.stringify({
+              code: notFound ? 'MESSAGE_NOT_FOUND' : 'INTERNAL',
+              message: notFound ? 'The message no longer exists.' : 'The stream failed. Reload the message.',
+              retryable: !notFound,
+            })}\n\n`,
+          );
         }
       } finally {
         openStreams.delete(close);

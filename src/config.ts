@@ -34,6 +34,7 @@ export interface Config {
     queryRewrite: QueryRewriteMode;
     rewriteTimeoutMs: number;
     maxTokens: number;
+    sseHeartbeatMs: number;
   };
   sweeper: { intervalMs: number; queuedAfterMs: number; processingAfterMs: number; answerAfterMs: number };
   llm: {
@@ -117,6 +118,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       queryRewrite: read.oneOf('QUERY_REWRITE', ['llm', 'heuristic', 'off'], 'llm'),
       rewriteTimeoutMs: read.int('QUERY_REWRITE_TIMEOUT_MS', 8_000, 100, 120_000),
       maxTokens: read.int('ANSWER_MAX_TOKENS', 16_000, 256, 128_000),
+      sseHeartbeatMs: read.int('SSE_HEARTBEAT_MS', 15_000, 100, 120_000),
     },
     sweeper: {
       intervalMs: read.int('SWEEPER_INTERVAL_MS', 60_000, 1_000, 3_600_000),

@@ -14,6 +14,7 @@ export function testConfig(overrides: Record<string, string> = {}): Config {
     EMBEDDINGS_PROVIDER: 'fake',
     QUERY_REWRITE: 'heuristic',
     INGESTION_BACKOFF_MS: '50',
+    SSE_HEARTBEAT_MS: '300',
     ...overrides,
   });
 }
