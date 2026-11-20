@@ -91,7 +91,7 @@ Grouped by the safety net that caught them, because that is the useful lesson.
 10. Prettier turned `​`-style escapes inside regex literals into the invisible characters
     themselves. ESLint's `no-irregular-whitespace` caught it; the patterns are now built from escaped strings.
 
-### Caught only by running a real model
+### Caught only by running the real system
 
 11. **gpt-oss sometimes ignored the citation protocol** and wrote `【7】` (its training format) instead
     of `<cite passage="7">quote</cite>`. The verification layer worked as intended: the answer was
@@ -101,6 +101,10 @@ Grouped by the safety net that caught them, because that is the useful lesson.
     answer evaluation was then re-run.
 12. A not-found reply talked about "the provided passages" although the prompt said not to. The
     prompt was reworded with an example sentence.
+13. The laptop went to sleep during a `docker compose up --build`: the embedding-model download in the
+    image build was cut off and the whole build failed. The download now retries with backoff. (The
+    same sleep stretched one integration test past its timeout; it passed on rerun in 1.2 s, and the
+    power log confirmed the sleep. It was the environment, not the code.)
 
 ### Wrong tests, fixed without weakening them
 
