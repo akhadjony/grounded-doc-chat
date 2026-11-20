@@ -7,9 +7,14 @@ export interface Span {
 // and returns indices, which is exactly what offset-preserving chunking needs.
 const segmenter = new Intl.Segmenter('en', { granularity: 'sentence' });
 
-/** Sentence spans inside text[start, end), with surrounding whitespace trimmed off each span. */
+/**
+ * Sentence spans inside text[start, end), with surrounding whitespace trimmed off each span.
+ * Unicode sentence rules treat every line feed as a hard break, but PDF text has one at the end of
+ * every visual line. Single line feeds are therefore shown to the segmenter as spaces (same length,
+ * so offsets are unchanged); blank lines still end a paragraph.
+ */
 export function sentenceSpans(text: string, start = 0, end = text.length): Span[] {
-  const slice = text.slice(start, end);
+  const slice = text.slice(start, end).replace(/(?<!\n)\n(?!\n)/g, ' ');
   const spans: Span[] = [];
   for (const { segment, index } of segmenter.segment(slice)) {
     const trimmed = trimSpan(slice, index, index + segment.length);

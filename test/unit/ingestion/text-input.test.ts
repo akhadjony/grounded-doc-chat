@@ -99,6 +99,15 @@ describe('sentenceSpans', () => {
     expect(sentences).toEqual(['We use e.g. the router.', 'Fig. 3 shows the result!', 'Is it good?', 'Yes.']);
   });
 
+  it('does not end a sentence at a line break inside a paragraph (PDF lines), but does at a blank line', () => {
+    const text = 'Models were trained on 8 NVIDIA\nA100 GPUs for 36 hours. We used\nAdamW.\n\nNew paragraph';
+    expect(sentenceSpans(text).map((s) => text.slice(s.start, s.end))).toEqual([
+      'Models were trained on 8 NVIDIA\nA100 GPUs for 36 hours.',
+      'We used\nAdamW.',
+      'New paragraph',
+    ]);
+  });
+
   it('works on a sub-range and trims whitespace', () => {
     const text = 'xxx   One.  Two.   yyy';
     expect(sentenceSpans(text, 3, 19).map((s) => text.slice(s.start, s.end))).toEqual(['One.', 'Two.']);
