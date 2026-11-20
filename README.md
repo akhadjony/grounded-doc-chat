@@ -66,7 +66,7 @@ curl -F file=@test/fixtures/sample-paper.md http://localhost:3000/v1/documents
 
 | Provider | `.env` | Notes |
 | --- | --- | --- |
-| **Claude** (default) | `LLM_PROVIDER=anthropic` and `ANTHROPIC_API_KEY=...` | `claude-opus-5-5` with native citations, adaptive thinking at `ANTHROPIC_EFFORT=low`, server-side refusal fallbacks (`ANTHROPIC_FALLBACKS=true`). Override the model with `ANTHROPIC_MODEL` |
+| **Claude** (default) | `LLM_PROVIDER=anthropic` and `ANTHROPIC_API_KEY=...` | `claude-opus-5-5` with native citations over our own citable units (sentences, table rows), adaptive thinking at `ANTHROPIC_EFFORT=low`, server-side refusal fallbacks (`ANTHROPIC_FALLBACKS=true`). Override the model with `ANTHROPIC_MODEL`. Tested live; results in [VERIFICATION.md](docs/VERIFICATION.md) |
 | **Local model with Ollama** | `LLM_PROVIDER=openai`, `OPENAI_BASE_URL=http://host.docker.internal:11434/v1`, `OPENAI_MODEL=gpt-oss:20b`, `OPENAI_API_KEY=ollama` | Install [Ollama](https://ollama.com), run `ollama pull gpt-oss:20b` (13 GB; needs ~16 GB of free RAM) and keep `ollama serve` running. Tested with gpt-oss 20B |
 | **OpenAI or any compatible server** | `LLM_PROVIDER=openai`, `OPENAI_API_KEY=...`, `OPENAI_MODEL=...` | `OPENAI_BASE_URL` defaults to OpenAI; vLLM and LM Studio work the same way |
 | **Offline demo** | `LLM_PROVIDER=fake` | A deterministic extractive answerer. No key, instant. For trying the plumbing, not for quality |

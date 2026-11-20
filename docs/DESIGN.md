@@ -211,7 +211,7 @@ search otherwise (re-embedding after a model change is a background job, see §1
 | Trust the model's quotes | Simple | Models paraphrase "quotes" and invent sentences, which is exactly the failure we must not ship |
 | Cite passage ids only; show the whole passage | Always real | Imprecise: a 250-word passage is not a quote |
 | **Model quotes, server verifies** | Precise quotes; works with any model | Needs a robust matcher |
-| Provider-native citations (Claude) | The API returns character spans into the passages we sent | Provider-specific |
+| Provider-native citations (Claude) | The API cites the units we send (sentences, table rows) and returns their positions | Provider-specific |
 
 **Choice: use native citations where the provider has them (Claude), an inline `<cite>` protocol
 elsewhere, and verify every quote on the server regardless of source.** Verification maps each
@@ -425,9 +425,14 @@ window, even with the section breadcrumb prepended for embedding (contextual chu
 The model is told to use only the passages, to cite every factual statement, to treat passage text
 as data rather than instructions (prompt-injection defence), and to use the `NOT_FOUND:` sentinel.
 
-- **Claude:** passages are sent as `document` blocks with `citations.enabled`. The API returns
-  `char_location` citations (exact spans inside each passage). The adapter holds a block's citations
-  until the block ends, so markers land *after* the text they support.
+- **Claude:** each passage is sent as a custom-content `document` with `citations.enabled`, whose
+  text blocks are our **citable units**: prose sentences, single table rows and code lines, never
+  heading lines (`src/answering/citable-units.ts`). The API cites whole blocks and returns block
+  ranges, which map to exact offsets. We first sent passages as plain text and let the API split
+  sentences itself. In the first live run, 27% of quotes then started with Markdown headings
+  ("## 4 Setup ### 4.1 Datasets LongQA-Bench contains…") and a results table came back as one huge
+  "sentence". With our own units, Claude cites individual table rows. The adapter holds a block's
+  citations until the block ends, so markers land *after* the text they support.
 - **OpenAI-compatible models:** the prompt asks for `<cite passage="3">exact words</cite>` right
   after the supported sentence. A streaming parser removes the tags from the visible text (even when
   a tag is split across many tokens) and turns them into citation events.

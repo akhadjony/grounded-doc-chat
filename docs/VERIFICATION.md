@@ -17,7 +17,7 @@ tested; and how to check the system yourself.
 
 ## Results
 
-### Automated tests: 140 passing
+### Automated tests: 149 passing
 
 `npm test` runs both suites (~7 s). Unit tests need nothing running; integration tests need
 `docker compose up -d postgres redis`.
@@ -25,11 +25,12 @@ tested; and how to check the system yourself.
 | Level | File | Tests | Covers |
 | --- | --- | --- | --- |
 | unit | `ingestion/chunker.test.ts` | 12 | sections and breadcrumbs, Setext/fences, PDF heading heuristics, merges of heading-only sections, code blocks kept whole, overlap, page mapping, surrogate-safe splits, **invariants on 60 random documents** |
-| unit | `ingestion/text-input.test.ts` | 14 | media-type sniffing, strict UTF-8/UTF-16 decoding, corrupt PDF, normalization (NFC, control characters, hyphenation), page spans, sentence spans |
+| unit | `ingestion/text-input.test.ts` | 15 | media-type sniffing, strict UTF-8/UTF-16 decoding, corrupt PDF, normalization (NFC, control characters, hyphenation), page spans, sentence spans (including sentences wrapped across PDF lines) |
 | unit | `answering/verify-quote.test.ts` | 11 | exact, wrong passage number, typography folding, ligatures and astral offsets, fuzzy repair, rejection of paraphrases and outside text, native spans |
 | unit | `answering/inline-citations.test.ts` | 6 | `<cite>` tags split at **every** position, other `<` text, attribute variants, `【n】` references, malformed tags |
 | unit | `answering/composer.test.ts` | 9 | markers after supported text, shared markers, dropped quotes → `unverified`, NOT_FOUND split across tokens, hold-back limit, model-written `[^n]` |
-| unit | `answering/anthropic-adapter.test.ts` | 11 | recorded Claude event sequence → events → composer; request shape (documents with citations, effort, fallbacks); refusal; error mapping; missing key |
+| unit | `answering/citable-units.test.ts` | 5 | what Claude may cite: sentences and table rows, never headings (Markdown or PDF), code by line |
+| unit | `answering/anthropic-adapter.test.ts` | 14 | recorded Claude event sequence → events → composer; request shape (custom-content documents, effort, fallbacks); block ranges → exact spans; out-of-range citations; refusal; error mapping; missing key |
 | unit | `answering/openai-adapter.test.ts` | 4 | SSE body in 7-byte pieces, retries before streaming, 404/401 mapping |
 | unit | `answering/fake-model-and-rewrite.test.ts` | 6 | fake model behaviour; follow-up rewrite and its fallbacks |
 | unit | `retrieval/*.test.ts`, `config.test.ts` | 13 | rank fusion, embedders, configuration validation |
@@ -51,7 +52,7 @@ numbers and the scanned-PDF failure.
 | --- | --- |
 | `LLM_PROVIDER=fake` | all checks passed |
 | gpt-oss 20B via Ollama (`LLM_PROVIDER=openai`) | all checks passed |
-| Claude (`LLM_PROVIDER=anthropic`) | **not run in this session**: no API key was available (see below) |
+| Claude `claude-opus-5-5` (`LLM_PROVIDER=anthropic`) | all checks passed |
 
 Excerpt of the gpt-oss run (real output):
 
@@ -84,7 +85,36 @@ How to read it: lexical search misses paraphrases ("drawbacks" for a section cal
 questions, differences of a few points in hit@1 or MRR are noise; the recall difference
 (91% vs 100%) is the signal. Next step for ranking quality: a cross-encoder re-ranker (DESIGN.md §15).
 
-### Answers with a real model (measured)
+### Answers with Claude (measured)
+
+`npm run eval -- --answers` with `claude-opus-5-5` (effort `low`, server-side fallbacks on), the same
+28 questions. The first live run showed that quotes were exact but padded: with passages sent as
+plain text, the API's own sentence splitting glued heading lines (and whole tables) onto quotes. The
+adapter now sends our own citable units (sentences, table rows; never headings) as content blocks.
+
+| Metric | Before (plain-text passages) | After (our citable units) |
+| --- | --- | --- |
+| answered, when answerable (23) | **100%** | **100%** |
+| the expected evidence was cited | **100%** | **100%** |
+| `not_found`, when unanswerable (5) | **100%** | **100%** |
+| answers whose quotes are all exact document text | **100%** | **100%** |
+| citations / dropped unverifiable quotes | 78 / 0 | 88 / 0 |
+| quotes containing a heading line | 27% | **0%** |
+| median quote length | 118 chars | **93 chars** |
+| median time to first text / to done | 1.1 s / 2.2 s | 1.1 s / 2.6 s |
+
+Excerpt (after): numbers from a results table are now cited row by row.
+
+```text
+Q: And how much memory does Tidal save compared to dense attention?
+… Tidal peaks at 27.5[2] GB versus 74.2[3] GB for the dense baseline …
+  [2] (5 Results > 5.1 Main Results) "| Tidal (ours) | 65.4 | 27.5 | 2.4 |"
+  [3] (5 Results > 5.1 Main Results) "| Dense attention | 61.3 | 74.2 | 1.0 |"
+```
+
+Each evaluation run of 28 questions costs well under one US dollar at Claude Opus 5.5 prices.
+
+### Answers with a local model (measured)
 
 `npm run eval -- --answers` through the running stack with gpt-oss 20B (local, Apple Silicon),
 28 questions: 20 answerable, 5 unanswerable (including outside-knowledge temptations like "What is
@@ -106,9 +136,10 @@ The misses:
 - **c03, run 2** (follow-up about throughput): the answer was correct, but the model quoted a
   *reformatted* row of a Markdown table, so verification rejected the quote and the answer was
   marked `unverified` instead of being shown as grounded. This is the designed behaviour, and it
-  points at a real weakness: tables. Fix: render table rows as sentences at ingestion ("BM25
-  retrieve-then-read: F1 57.6, peak memory 9.4 GB, throughput 3.1 docs/s") so quotes from tables are
-  natural sentences (DESIGN.md §12).
+  points at a real weakness: tables. With Claude this is solved, since table rows are citable units
+  of their own (see above). For models that write their own quotes, the next step is to render table
+  rows as sentences at ingestion ("BM25 retrieve-then-read: F1 57.6, peak memory 9.4 GB, throughput
+  3.1 docs/s") so quotes from tables are natural sentences (DESIGN.md §12).
 - In an earlier manual run, gpt-oss cited as `【7】` instead of using the protocol. That is now handled
   (dropped and counted, never shown as grounding), and the prompt shows the format explicitly.
 
@@ -119,7 +150,6 @@ document**.
 
 | Not tested | Why / mitigation |
 | --- | --- |
-| **Claude live** | No `ANTHROPIC_API_KEY` was available in the build environment. The adapter is unit-tested against a recorded event sequence in the documented streaming format, its request typechecks against the installed SDK's types (`@anthropic-ai/sdk` 1.11), and the same pipeline is verified live with gpt-oss. To verify: set the key and run `npm run smoke` and `npm run eval -- --answers` |
 | The CI workflow (`.github/workflows/ci.yml`) | The repository has no remote here. It runs the same commands as above; its YAML was validated |
 | Load: many concurrent users, thousands of SSE connections, multiple API replicas | Designed for it (stateless API, Redis-backed streams, no sticky sessions) but not measured. Next: k6 or autocannon scripts and a Grafana board for queue depth and time to first token |
 | Encrypted PDFs (`PDF_ENCRYPTED`) | No fixture (pdf-lib can't encrypt); the code maps PDF.js's `PasswordException` |

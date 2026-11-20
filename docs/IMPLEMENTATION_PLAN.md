@@ -64,6 +64,7 @@ The plan held. The commit history maps to the tasks one to one; read it with
 | 9 | `feat: recovery of lost and interrupted work, OpenAPI export` | Redelivered answer jobs fail interrupted answers immediately instead of waiting for the sweeper |
 | 10 | `test: smoke test, labelled evaluation…`, `fix(answering): handle 【n】…` | Live runs with gpt-oss found an off-protocol citation format; fixed and re-measured |
 | 11 | `docs: …` (final commits) | CI workflow added at the end; it should have come with task 1 (see AI_AGENTS.md) |
+| 12 | `fix(ingestion): keep sentences…`, `feat(answering): Claude cites our own citable units` | First live Claude run: quotes carried heading lines and whole tables; fixed and re-measured (27% → 0% of quotes with headings) |
 
 ## If there were more time
 

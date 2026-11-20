@@ -101,7 +101,20 @@ Grouped by the safety net that caught them, because that is the useful lesson.
     answer evaluation was then re-run.
 12. A not-found reply talked about "the provided passages" although the prompt said not to. The
     prompt was reworded with an example sentence.
-13. The laptop went to sleep during a `docker compose up --build`: the embedding-model download in the
+13. **Quotes padded with headings and whole tables, found only with live Claude.** The first adapter sent
+    passages as plain text and let the API split them into sentences. Because our chunks start with
+    their heading lines, 27% of quotes in the first Claude evaluation began with
+    "## 4 Experimental Setup ### 4.1 Datasets …", and a results table came back as one giant
+    "sentence". The quotes were still exact document text (the invariant held), just not good
+    evidence. Fix: the adapter now sends custom-content documents built from our own citable units
+    (sentences, table rows, code lines; no headings) and maps block ranges back to offsets. The
+    evaluation was re-run before and after (VERIFICATION.md).
+14. **PDF sentences cut at line breaks.** The test for those citable units failed on a sentence that
+    wrapped across two lines. Unicode sentence segmentation treats every line feed as a hard break,
+    and PDF text has one at the end of every visual line. Fixed in the shared sentence helper (single
+    line feeds are shown to the segmenter as spaces, so offsets don't change). This also improves
+    chunk overlap for PDFs.
+15. The laptop went to sleep during a `docker compose up --build`: the embedding-model download in the
     image build was cut off and the whole build failed. The download now retries with backoff. (The
     same sleep stretched one integration test past its timeout; it passed on rerun in 1.2 s, and the
     power log confirmed the sleep. It was the environment, not the code.)
