@@ -50,11 +50,9 @@ export function registerErrorHandling(app: FastifyInstance): void {
   });
 
   app.setNotFoundHandler((request, reply) =>
-    reply
-      .status(404)
-      .send({
-        error: { code: 'ROUTE_NOT_FOUND', message: `Route ${request.method} ${request.url} not found` },
-      }),
+    reply.status(404).send({
+      error: { code: 'ROUTE_NOT_FOUND', message: `Route ${request.method} ${request.url} not found` },
+    }),
   );
 }
 

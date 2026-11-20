@@ -10,6 +10,21 @@ export type PermanentIngestionCode =
   | 'PDF_ENCRYPTED'
   | 'PDF_UNREADABLE';
 
+/**
+ * A failure of a dependency that may succeed later (embedding service down, timeout). Retried
+ * with backoff; after the last attempt the document fails with this code and `retryable: true`.
+ */
+export class TransientIngestionError extends Error {
+  constructor(
+    readonly code: 'EMBEDDING_FAILED',
+    message: string,
+    options?: { cause?: unknown },
+  ) {
+    super(message, options);
+    this.name = 'TransientIngestionError';
+  }
+}
+
 export class PermanentIngestionError extends Error {
   constructor(
     readonly code: PermanentIngestionCode,

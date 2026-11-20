@@ -1,16 +1,25 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import Fastify, { type FastifyBaseLogger, type FastifyInstance, type RawServerDefault } from 'fastify';
+import Fastify, {
+  LogController,
+  type FastifyBaseLogger,
+  type FastifyInstance,
+  type RawServerDefault,
+} from 'fastify';
 import cors from '@fastify/cors';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
+import multipart from '@fastify/multipart';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import type { Redis } from 'ioredis';
 import type { Config } from '../config.js';
 import type { Logger } from '../logger.js';
 import type { Pool } from '../db/pool.js';
+import type { Queues } from '../queue/queues.js';
+import { registerAuth } from './auth.js';
 import { registerErrorHandling } from './error-handler.js';
 import { healthRoutes } from './routes/health.js';
+import { documentRoutes } from './routes/documents.js';
 
 export type App = FastifyInstance<
   RawServerDefault,
@@ -25,6 +34,7 @@ export interface AppDeps {
   logger: Logger;
   pool: Pool;
   redis: Redis;
+  queues: Queues;
 }
 
 export async function buildApp(deps: AppDeps): Promise<App> {
@@ -34,7 +44,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
       const header = req.headers['x-request-id'];
       return typeof header === 'string' && header.length > 0 && header.length <= 128 ? header : randomUUID();
     },
-    requestIdLogLabel: 'requestId',
+    logController: new LogController({ requestIdLogLabel: 'requestId' }),
     ajv: { customOptions: { coerceTypes: 'array', useDefaults: true, removeAdditional: false } },
   }).withTypeProvider<TypeBoxTypeProvider>();
 
@@ -42,6 +52,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     reply.header('x-request-id', request.id);
   });
   registerErrorHandling(app);
+  registerAuth(app, deps.config);
 
   await app.register(cors, {
     origin:
@@ -70,7 +81,12 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   });
   await app.register(swaggerUi, { routePrefix: '/docs' });
 
+  await app.register(multipart, {
+    limits: { fileSize: deps.config.limits.maxUploadBytes, files: 1, fields: 5, parts: 6 },
+  });
+
   await app.register(healthRoutes, { pool: deps.pool, redis: deps.redis });
+  await app.register(documentRoutes, deps);
 
   return app;
 }

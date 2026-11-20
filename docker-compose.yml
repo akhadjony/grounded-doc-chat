@@ -12,6 +12,16 @@ x-app: &app
     DATABASE_URL: postgres://docchat:docchat@postgres:5432/docchat
     REDIS_URL: redis://redis:6379
     LOG_LEVEL: ${LOG_LEVEL:-info}
+    # Passed through from your shell or .env; empty means "use the default" (see .env.example).
+    LLM_PROVIDER: ${LLM_PROVIDER:-}
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
+    ANTHROPIC_EFFORT: ${ANTHROPIC_EFFORT:-}
+    OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+    OPENAI_MODEL: ${OPENAI_MODEL:-}
+    EMBEDDINGS_PROVIDER: ${EMBEDDINGS_PROVIDER:-}
+    EMBEDDINGS_API_KEY: ${EMBEDDINGS_API_KEY:-}
   extra_hosts:
     # Lets containers reach services on the host (e.g. Ollama) on Linux too.
     - 'host.docker.internal:host-gateway'
@@ -78,6 +88,16 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  worker:
+    <<: *app
+    command: ['node', 'dist/worker.js']
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
 
 volumes:
   pgdata:
