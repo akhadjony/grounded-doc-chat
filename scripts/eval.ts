@@ -163,6 +163,7 @@ async function evaluateAnswers(): Promise<void> {
       citations: citations.length,
       validQuotes: citations.every((c) => text.slice(c.start, c.end) === c.quote),
       droppedQuotes: message?.meta?.droppedQuotes ?? 0,
+      quotes: citations.map((c) => c.quote),
       firstTextMs: result.msToFirstText,
       totalMs: result.msTotal,
       model: message?.meta?.model ?? null,
@@ -183,11 +184,20 @@ async function evaluateAnswers(): Promise<void> {
     record(c.id, 'follow-up', 'answered', last!, c.evidence);
   }
   console.log('\n');
-  console.table(rows.map(({ model: _model, ...row }) => row));
+  console.table(rows.map(({ model: _model, quotes: _quotes, ...row }) => row));
 
   const answerable = rows.filter((r) => r.expected === 'answered');
   const unanswerable = rows.filter((r) => r.expected === 'not_found');
   const firstText = rows.map((r) => r.firstTextMs as number | null).filter((v): v is number => v !== null);
+  const allQuotes = rows.flatMap((r) => r.quotes as string[]);
+  const headings = new Set(
+    text
+      .split('\n')
+      .filter((l) => /^#{1,6}\s/.test(l))
+      .map((l) => l.replace(/^#+\s*/, '').trim()),
+  );
+  const hasHeadingLine = (quote: string) =>
+    quote.split('\n').some((line) => /^#{1,6}\s/.test(line.trim()) || headings.has(line.trim()));
   const summary = {
     model: rows.find((r) => r.model)?.model ?? null,
     'answered when answerable': pct(answerable.filter((r) => r.statusOk).length, answerable.length),
@@ -199,6 +209,9 @@ async function evaluateAnswers(): Promise<void> {
     'answers with only valid quotes': pct(rows.filter((r) => r.validQuotes).length, rows.length),
     'citations (total)': rows.reduce((s, r) => s + (r.citations as number), 0),
     'dropped quotes (total)': rows.reduce((s, r) => s + (r.droppedQuotes as number), 0),
+    // Quote quality: a quote should be the evidence, not a heading line or a whole table.
+    'median quote length (chars)': median(allQuotes.map((q) => q.length)),
+    'quotes containing a heading line': pct(allQuotes.filter(hasHeadingLine).length, allQuotes.length),
     'median ms to first text': median(firstText),
     'median ms total': median(rows.map((r) => r.totalMs as number)),
   };

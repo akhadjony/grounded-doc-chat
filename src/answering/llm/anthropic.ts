@@ -1,7 +1,9 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { Effort } from '../../config.js';
 import { buildSystemPrompt, passageTitle, questionBlock } from '../prompt.js';
-import type { ModelEvent } from '../types.js';
+import { citableUnits } from '../citable-units.js';
+import type { Span } from '../../ingestion/sentences.js';
+import type { ModelEvent, Passage } from '../types.js';
 import {
   ModelError,
   stripMarkers,
@@ -24,9 +26,12 @@ export type AnthropicClient = Pick<Anthropic, 'beta'>;
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 
 /**
- * Claude with native citations: passages are sent as `document` blocks with citations enabled, and
- * the API returns character spans into them. Citations of a text block are emitted when the block
- * ends, so markers land after the text they support.
+ * Claude with native citations. Each passage is sent as a custom-content `document` whose text blocks
+ * are our citable units (sentences, table rows; never headings), so the API cites exactly those
+ * units and returns block ranges that map to exact offsets. Left to its own sentence splitting, the
+ * API would cite "## 4 Setup ### 4.1 Data LongQA-Bench contains..." or a whole table as one
+ * sentence (seen in the first live run). Citations of a text block are emitted when the block ends,
+ * so markers land after the text they support.
  */
 export class AnthropicChatModel implements ChatModel {
   readonly provider = 'anthropic' as const;
@@ -44,6 +49,7 @@ export class AnthropicChatModel implements ChatModel {
   }
 
   async *streamAnswer(request: AnswerRequest): AsyncIterable<ModelEvent> {
+    const units = request.passages.map((passage) => citableUnits(passage));
     const params: Anthropic.Beta.Messages.MessageCreateParamsStreaming = {
       model: this.settings.model,
       max_tokens: this.settings.maxTokens,
@@ -56,9 +62,15 @@ export class AnthropicChatModel implements ChatModel {
         {
           role: 'user',
           content: [
-            ...request.passages.map((passage) => ({
+            ...request.passages.map((passage, i) => ({
               type: 'document' as const,
-              source: { type: 'text' as const, media_type: 'text/plain' as const, data: passage.content },
+              source: {
+                type: 'content' as const,
+                content: units[i]!.map((unit) => ({
+                  type: 'text' as const,
+                  text: passage.content.slice(unit.start, unit.end),
+                })),
+              },
               title: passageTitle(passage),
               citations: { enabled: true },
             })),
@@ -84,17 +96,9 @@ export class AnthropicChatModel implements ChatModel {
         } else if (event.type === 'content_block_delta') {
           if (event.delta.type === 'text_delta') {
             yield { type: 'text', text: event.delta.text };
-          } else if (
-            event.delta.type === 'citations_delta' &&
-            event.delta.citation.type === 'char_location'
-          ) {
-            const citation = event.delta.citation;
-            pending.push({
-              type: 'citation',
-              passageIndex: citation.document_index + 1,
-              quote: citation.cited_text,
-              span: { start: citation.start_char_index, end: citation.end_char_index },
-            });
+          } else if (event.delta.type === 'citations_delta') {
+            const citation = toCitationEvent(event.delta.citation, request.passages, units);
+            if (citation) pending.push(citation);
           }
         } else if (event.type === 'content_block_stop') {
           yield* pending;
@@ -166,6 +170,45 @@ export class AnthropicChatModel implements ChatModel {
     }
     return this.client;
   }
+}
+
+type ApiCitation = Anthropic.Beta.Messages.BetaCitationsDelta['citation'];
+
+/**
+ * Turns a Claude citation into our event. A block range maps through our units to an exact span;
+ * the quote is then the passage text of that span (the API's `cited_text` is the blocks
+ * concatenated without the whitespace between them). An out-of-range citation becomes a quote-less
+ * citation, which the composer drops and counts.
+ */
+export function toCitationEvent(
+  citation: ApiCitation,
+  passages: Passage[],
+  units: Span[][],
+): ModelEvent | null {
+  if (citation.type === 'content_block_location') {
+    const passage = passages[citation.document_index];
+    const blocks = units[citation.document_index];
+    const first = blocks?.[citation.start_block_index];
+    const last = blocks?.[citation.end_block_index - 1];
+    if (!passage || !first || !last || citation.end_block_index <= citation.start_block_index) {
+      return { type: 'citation', passageIndex: citation.document_index + 1, quote: '' };
+    }
+    return {
+      type: 'citation',
+      passageIndex: citation.document_index + 1,
+      quote: passage.content.slice(first.start, last.end),
+      span: { start: first.start, end: last.end },
+    };
+  }
+  if (citation.type === 'char_location') {
+    return {
+      type: 'citation',
+      passageIndex: citation.document_index + 1,
+      quote: citation.cited_text,
+      span: { start: citation.start_char_index, end: citation.end_char_index },
+    };
+  }
+  return null; // web search / page locations: not produced by our requests
 }
 
 /** Maps SDK errors to stable codes. Typed classes and status codes, never message strings. */

@@ -1,12 +1,18 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AnthropicChatModel, type AnthropicClient } from '../../../src/answering/llm/anthropic.js';
+import {
+  AnthropicChatModel,
+  toCitationEvent,
+  type AnthropicClient,
+} from '../../../src/answering/llm/anthropic.js';
+import { citableUnits } from '../../../src/answering/citable-units.js';
 import { AnswerComposer } from '../../../src/answering/composer.js';
 import type { ModelEvent } from '../../../src/answering/types.js';
 import { DOCUMENT, passages } from './fixtures.js';
 
 const P1 = passages()[0]!;
-const QUOTE = 'trained on 8 NVIDIA A100 GPUs for 36 hours';
+// Passage 1 is sent as two citable blocks: "Tidal routes attention." and this sentence.
+const QUOTE = 'The model was trained on 8 NVIDIA A100 GPUs for 36 hours, using the AdamW optimizer.';
 const QUOTE_START = P1.content.indexOf(QUOTE);
 
 /**
@@ -36,12 +42,12 @@ const RECORDED_EVENTS = [
     delta: {
       type: 'citations_delta',
       citation: {
-        type: 'char_location',
+        type: 'content_block_location',
         cited_text: QUOTE,
         document_index: 0,
         document_title: 'Passage 1 · Section 1 · page 1',
-        start_char_index: QUOTE_START,
-        end_char_index: QUOTE_START + QUOTE.length,
+        start_block_index: 1,
+        end_block_index: 2,
         file_id: null,
       },
     },
@@ -171,7 +177,19 @@ describe('AnthropicChatModel', () => {
     expect(params.messages[1]).toEqual({ role: 'assistant', content: 'Tidal routes attention.' });
     const last = params.messages[2]!.content as { type: string; title?: string; citations?: unknown }[];
     expect(last.slice(0, 3)).toMatchObject([
-      { type: 'document', title: 'Passage 1 · Section 1 · page 1', citations: { enabled: true } },
+      {
+        type: 'document',
+        title: 'Passage 1 · Section 1 · page 1',
+        citations: { enabled: true },
+        // Our citable units as blocks, so citations are exactly a sentence (or table row).
+        source: {
+          type: 'content',
+          content: [
+            { type: 'text', text: 'Tidal routes attention.' },
+            { type: 'text', text: QUOTE },
+          ],
+        },
+      },
       { type: 'document', title: 'Passage 2 · Section 2 · page 2' },
       { type: 'document' },
     ]);
@@ -229,5 +247,60 @@ describe('AnthropicChatModel', () => {
     });
     expect(text).toBe('tidal training hardware');
     expect(calls[0]).toMatchObject({ output_config: { effort: 'low' }, max_tokens: 100 });
+  });
+});
+
+describe('toCitationEvent', () => {
+  const all = passages();
+  const units = all.map((p) => citableUnits(p));
+  const block = (start: number, end: number, document_index = 0) =>
+    ({
+      type: 'content_block_location',
+      cited_text: 'ignored: the quote is taken from the passage',
+      document_index,
+      document_title: null,
+      start_block_index: start,
+      end_block_index: end,
+      file_id: null,
+    }) as const;
+
+  it('maps a range of blocks to one exact span, keeping the whitespace between them', () => {
+    const event = toCitationEvent(block(0, 2), all, units);
+    expect(event).toEqual({
+      type: 'citation',
+      passageIndex: 1,
+      quote: P1.content,
+      span: { start: 0, end: P1.content.length },
+    });
+  });
+
+  it('turns an out-of-range citation into a quote-less one that the composer drops', () => {
+    expect(toCitationEvent(block(5, 6), all, units)).toEqual({
+      type: 'citation',
+      passageIndex: 1,
+      quote: '',
+    });
+    expect(toCitationEvent(block(0, 1, 9), all, units)).toEqual({
+      type: 'citation',
+      passageIndex: 10,
+      quote: '',
+    });
+  });
+
+  it('still understands character spans', () => {
+    const event = toCitationEvent(
+      {
+        type: 'char_location',
+        cited_text: 'Tidal routes attention.',
+        document_index: 0,
+        document_title: null,
+        start_char_index: 0,
+        end_char_index: 23,
+        file_id: null,
+      },
+      all,
+      units,
+    );
+    expect(event).toMatchObject({ passageIndex: 1, span: { start: 0, end: 23 } });
   });
 });
