@@ -45,6 +45,26 @@ Written before coding, then kept up to date. Each task below became one or more 
 
 See [AI_AGENTS.md](AI_AGENTS.md) for what went wrong along the way and how it was caught.
 
+## As executed
+
+The plan held. The commit history maps to the tasks one to one; read it with
+`git log --reverse --stat`.
+
+| Task | Commit(s) | What changed versus the plan |
+| --- | --- | --- |
+| 0 | `docs: design, implementation plan and coding-agent rules` | Nothing |
+| 1 | `chore: walking skeleton…` | TypeScript pinned to 6.0: typescript-eslint does not support TypeScript 7 yet |
+| 2 | `feat(db): schema, migrations and repositories` | A repository test found the dangling-question bug; fixed in the same commit |
+| 3 | `feat(ingestion): extraction, normalization and structure-aware chunking` | Added a seeded fuzz test (60 random documents) for the chunk invariants |
+| 4 | `feat: upload -> background preparation -> ready` | The image was trimmed to the platform's ONNX binaries (1.11 GB → 793 MB) after the first Docker build |
+| 5 | `feat(retrieval): hybrid full-text + vector search…` | Nothing |
+| 6 | `feat(answering): quote verification, inline citation parser, answer composer` | Tests found the astral-character offset bug before any code depended on it |
+| 7 | `feat(answering): language model adapters…` | Nothing |
+| 8 | `feat: question -> streamed, grounded answer` | DTO mappers moved to `src/dto.ts` so SSE `done` events and `GET` share one representation |
+| 9 | `feat: recovery of lost and interrupted work, OpenAPI export` | Redelivered answer jobs fail interrupted answers immediately instead of waiting for the sweeper |
+| 10 | `test: smoke test, labelled evaluation…`, `fix(answering): handle 【n】…` | Live runs with gpt-oss found an off-protocol citation format; fixed and re-measured |
+| 11 | `docs: …` (final commits) | CI workflow added at the end; it should have come with task 1 (see AI_AGENTS.md) |
+
 ## If there were more time
 
 In order of expected value: a cross-encoder re-ranker, BM25 instead of `ts_rank_cd`, a bigger

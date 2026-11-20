@@ -85,6 +85,8 @@ Inside the code the boundaries follow the domain, not technical layers:
 | `src/api` | routes, schemas, DTO mapping, SSE | repositories, queues, answer event reader |
 | `src/db` | all SQL, migrations | `pg` |
 | `src/queue` | queue names, job payloads, Redis connections | `bullmq`, `ioredis` |
+| `src/maintenance` | the sweeper that recovers lost or interrupted work | `db`, `queue`, `answering/events` |
+| `src/dto.ts` | row → public representation, shared by routes and SSE `done` events | `db` types |
 | `src/container.ts` | composition root: builds everything from config | all of the above |
 
 The LLM and the embedding model sit behind two small interfaces (`ChatModel`, `Embedder`). That
@@ -173,7 +175,11 @@ is reported (`error` event, `status: failed`, `retryable: true|false`) and the c
 **Choice: hybrid retrieval over structure-aware chunks, with a small-document fast path.** If a
 document has no more chunks than the passage budget, every chunk is used and retrieval is skipped.
 Details in §8. The choice is measured, not assumed: `npm run eval` reports hit rate and MRR for
-lexical-only, vector-only and hybrid on a labelled question set (results in VERIFICATION.md).
+lexical-only, vector-only and hybrid on a labelled question set. On the sample paper (23 questions,
+10 paraphrased): recall of the evidence within the 8 passages the model sees is 91% lexical, 100%
+vector, 100% hybrid; hybrid has the best hit@3 (91%). Lexical alone misses paraphrases ("drawbacks" vs
+"limitations"), vector alone ranks some exact facts low; hybrid covers both. The set is small, so
+the MRR differences are within noise (VERIFICATION.md).
 
 ### 4.4 Vector storage: pgvector vs a dedicated vector database
 
@@ -219,8 +225,8 @@ are dropped and counted (`meta.droppedQuotes`). An answer whose quotes were all 
 
 The system prompt requires the model to start with the sentinel `NOT_FOUND:` when the passages
 don't contain the answer, followed by one sentence about what the document does cover. The
-composer detects the sentinel in the first characters of the stream (it holds back at most 10
-characters, so streaming is not delayed), strips it, and sets `answerStatus: "not_found"`.
+composer detects the sentinel in the first characters of the stream (it holds back about a dozen
+characters, so streaming is not noticeably delayed), strips it, and sets `answerStatus: "not_found"`.
 Partial answers are answered normally, and the prompt requires them to say which part is not
 covered. The client therefore gets both a machine-readable status and readable text.
 
@@ -263,7 +269,7 @@ erDiagram
 | `document_sources` | `document_id`, `data bytea` | Original upload, kept apart so document rows stay small. |
 | `chunks` | `id`, `document_id`, `ordinal`, `content`, `start_offset`, `end_offset`, `section_path text[]`, `section_title`, `page_start`, `page_end`, `token_estimate`, `search_vector tsvector` (generated), `embedding vector`, `embedding_model` | GIN index on `search_vector`. `embedding` has no fixed dimension so the model is configurable; search is an exact scan per document. |
 | `chats` | `id`, `owner_id`, `document_id`, `title`, timestamps | |
-| `messages` | `id`, `chat_id`, `seq`, `role`, `status`, `content`, `answer_status`, `error_code`, `error_message`, `error_retryable`, `retrieval_query`, `retrieval` (jsonb: chunk ids, ranks, scores), `provider`, `model`, `usage` (jsonb), `dropped_quotes`, timestamps | `UNIQUE (chat_id, seq)`. A partial unique index allows **one in-flight answer per chat**. |
+| `messages` | `id`, `chat_id`, `seq`, `role`, `status`, `content`, `answer_status`, `error_code`, `error_message`, `error_retryable`, `retrieval_query`, `retrieval` (jsonb: chunk ids, ranks, scores), `provider`, `model`, `usage` (jsonb), `dropped_quotes`, `generation` (bumped by retry; part of the job id and stream key), timestamps | `UNIQUE (chat_id, seq)`. A partial unique index allows **one in-flight answer per chat**. |
 | `citations` | `id`, `message_id`, `marker`, `chunk_id`, `quote`, `start_offset`, `end_offset`, `section_path`, `page_start`, `page_end`, `match_type` | `marker` is the number used in `[^n]` in the answer text. |
 
 Design notes:
@@ -405,7 +411,7 @@ window, even with the section breadcrumb prepended for embedding (contextual chu
 
 1. The search query is the question or its standalone rewrite (§7.2).
 2. *Lexical:* the query's stemmed lexemes are OR-ed (`plainto_tsquery` ANDs every word, which makes
-   natural-language questions match nothing), ranked with `ts_rank_cd`, top 40.
+   natural-language questions match nothing), ranked with `ts_rank` (length-normalized), top 40.
 3. *Dense:* exact cosine distance over the document's chunks, top 40.
 4. *Fusion:* Reciprocal Rank Fusion, `score = Σ 1 / (60 + rank)`. It uses ranks only, so the two
    incomparable score scales never need calibrating.
@@ -426,9 +432,13 @@ as data rather than instructions (prompt-injection defence), and to use the `NOT
   after the supported sentence. A streaming parser removes the tags from the visible text (even when
   a tag is split across many tokens) and turns them into citation events.
 - **Verification (all providers):** native span → exact substring in the cited passage → exact
-  anywhere in the document (models sometimes cite the wrong passage number) → normalized match →
-  fuzzy word-level match ≥ 0.9 within the cited passage. Quotes shorter than 3 words are rejected
-  (too easy to match by accident). Identical spans reuse the same marker.
+  substring in any other retrieved passage (models sometimes cite the wrong passage number) →
+  normalized match → fuzzy word-level match ≥ 0.9 (5+ words). Quotes must come from the passages the
+  model was given; quotes shorter than 3 words are rejected (too easy to match by accident). Identical
+  spans reuse the same marker.
+- **Off-protocol citations:** some models fall back to their training format (gpt-oss writes `【7】`).
+  The parser turns such quote-less references into citations that fail verification: they are
+  removed from the text and counted, never shown as grounding (found in a live run, see AI_AGENTS.md).
 
 What the client receives for each citation: `marker`, `quote` (exact document text), `start`/`end`
 offsets into `GET /v1/documents/:id/content`, `chunkId`, `section` breadcrumb, `pageStart`/`pageEnd`
