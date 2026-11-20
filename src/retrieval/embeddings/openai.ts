@@ -10,11 +10,12 @@ export class OpenAiCompatibleEmbedder implements Embedder {
     private readonly baseUrl: string,
     private readonly apiKey: string | undefined,
     private readonly timeoutMs = 60_000,
+    private readonly fetchFn: typeof fetch = fetch,
   ) {}
 
   async embedDocuments(texts: string[]): Promise<number[][]> {
     if (texts.length === 0) return [];
-    const response = await fetch(`${this.baseUrl.replace(/\/$/, '')}/embeddings`, {
+    const response = await this.fetchFn(`${this.baseUrl.replace(/\/$/, '')}/embeddings`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
