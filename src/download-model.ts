@@ -13,9 +13,20 @@ if (config.embeddings.provider !== 'local') {
   logger.info({ provider: config.embeddings.provider }, 'embeddings are not local; nothing to download');
 } else {
   const embedder = new LocalEmbedder(config.embeddings.model, config.embeddings.cacheDir, logger);
-  const vector = await embedder.embedQuery('warm-up');
-  logger.info(
-    { model: embedder.model, dimensions: vector.length, cacheDir: config.embeddings.cacheDir },
-    'model ready',
-  );
+  // A dropped connection during `docker build` should not fail the whole build: retry with backoff
+  // (LocalEmbedder forgets a failed load, so each attempt starts a fresh download).
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const vector = await embedder.embedQuery('warm-up');
+      logger.info(
+        { model: embedder.model, dimensions: vector.length, cacheDir: config.embeddings.cacheDir },
+        'model ready',
+      );
+      break;
+    } catch (error) {
+      if (attempt >= 4) throw error;
+      logger.warn({ err: error, attempt }, 'model download failed; retrying');
+      await new Promise((resolve) => setTimeout(resolve, 5_000 * attempt));
+    }
+  }
 }
