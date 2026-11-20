@@ -63,7 +63,7 @@ export class AnswerError extends Error {
 export async function generateAnswer(deps: AnswerDeps, job: AnswerJob): Promise<AnswerOutcome> {
   const { pool, config } = deps;
   const claimed = await claimMessageForGeneration(pool, job.messageId, job.generation);
-  if (!claimed) return 'skipped'; // already done, retried, or deleted
+  if (!claimed) return handleUnclaimable(deps, job); // already done, retried, deleted, or interrupted
   const message = await findMessageForWorker(pool, claimed.id);
   if (!message) return 'skipped';
 
@@ -197,6 +197,32 @@ export async function generateAnswer(deps: AnswerDeps, job: AnswerJob): Promise<
     clearTimeout(timer);
     await events.close();
   }
+}
+
+/**
+ * BullMQ redelivers a job whose worker died (lock expired). If the message is still `streaming`
+ * for this generation, that earlier attempt was interrupted mid-answer: the partial text is gone, so
+ * fail it (retryable) and tell waiting clients, instead of leaving it streaming until the sweeper runs.
+ */
+async function handleUnclaimable(deps: AnswerDeps, job: AnswerJob): Promise<AnswerOutcome> {
+  const message = await findMessageForWorker(deps.pool, job.messageId);
+  if (!message || message.status !== 'streaming' || message.generation !== job.generation) return 'skipped';
+  const failure: Failure = {
+    code: 'GENERATION_INTERRUPTED',
+    message: 'Generating the answer was interrupted. Try again.',
+    retryable: true,
+  };
+  if (!(await failMessage(deps.pool, message.id, job.generation, failure))) return 'skipped';
+  const events = new AnswerEventPublisher(
+    deps.redis,
+    answerStreamKey(message.id, job.generation),
+    deps.config.answers.streamTtlSeconds,
+    deps.logger,
+  );
+  await events.publish('error', failure);
+  await events.close();
+  deps.logger.warn({ messageId: message.id }, 'interrupted answer marked failed');
+  return 'failed';
 }
 
 async function emit(publisher: AnswerEventPublisher, events: AnswerEvent[]): Promise<void> {

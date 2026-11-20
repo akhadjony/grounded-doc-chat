@@ -6,12 +6,15 @@ import { createIngestionWorker } from './ingestion/worker.js';
 import { createAnswerWorker } from './answering/worker.js';
 import { createChatModel } from './answering/llm/factory.js';
 import type { ChatModel } from './answering/llm/chat-model.js';
+import { startSweeper } from './maintenance/sweeper.js';
 
 export interface WorkerOverrides {
   /** Replace the configured embedder (tests inject failing or fake ones). `null` disables vectors. */
   embedder?: Embedder | null;
   /** Replace the configured language model (tests inject scripted or slow ones). */
   chatModel?: ChatModel;
+  /** The periodic sweeper (docs/DESIGN.md §7); tests drive `sweep()` directly instead. */
+  sweeper?: boolean;
 }
 
 export interface RunningWorkers {
@@ -38,6 +41,12 @@ export function startWorkers(container: Container, overrides: WorkerOverrides = 
     worker.on('error', (err) => logger.error({ err, queue: worker.name }, 'worker error'));
   }
 
+  const sweeper =
+    overrides.sweeper === false
+      ? null
+      : startSweeper({ pool, redis: container.redis, queues: container.queues, config, logger }, blocking);
+  sweeper?.catch((err: unknown) => logger.error({ err }, 'could not start the sweeper'));
+
   if (embedder?.warmUp) {
     embedder.warmUp().catch((err: unknown) => logger.warn({ err }, 'embedding model warm-up failed'));
   }
@@ -47,7 +56,7 @@ export function startWorkers(container: Container, overrides: WorkerOverrides = 
     chatModel,
     async close() {
       // Lets in-flight jobs finish; BullMQ re-queues anything still running if we are killed.
-      await Promise.allSettled(workers.map((w) => w.close()));
+      await Promise.allSettled([...workers.map((w) => w.close()), sweeper?.then((s) => s.close())]);
       await blocking.quit().catch(() => undefined);
     },
   };

@@ -1,0 +1,5376 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Grounded Doc Chat: chat with a document",
+    "version": "1.0.0",
+    "description": "Upload a document, wait until it is ready, then ask questions. Answers stream over SSE and every quote is verified against the stored document text. See docs/INTEGRATION.md."
+  },
+  "components": {
+    "schemas": {}
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Liveness: the process is up",
+        "tags": [
+          "ops"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ready": {
+      "get": {
+        "summary": "Readiness: Postgres and Redis are reachable",
+        "tags": [
+          "ops"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "checks"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "checks": {
+                      "type": "object",
+                      "required": [
+                        "postgres",
+                        "redis"
+                      ],
+                      "properties": {
+                        "postgres": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "ok"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "error"
+                              ]
+                            }
+                          ]
+                        },
+                        "redis": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "ok"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "error"
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "checks"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "checks": {
+                      "type": "object",
+                      "required": [
+                        "postgres",
+                        "redis"
+                      ],
+                      "properties": {
+                        "postgres": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "ok"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "error"
+                              ]
+                            }
+                          ]
+                        },
+                        "redis": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "ok"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "error"
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/documents": {
+      "post": {
+        "summary": "Add a document",
+        "tags": [
+          "documents"
+        ],
+        "description": "Either `multipart/form-data` with a `file` field (.md, .txt or .pdf) and an optional `title` field, or JSON with the text in `content`. Returns 202: the document is prepared in the background. Poll `GET /v1/documents/{id}` until `status` is `ready` (or `failed`, with `error`).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "content"
+                ],
+                "properties": {
+                  "content": {
+                    "type": "string",
+                    "description": "Document text (Markdown or plain text)",
+                    "maxLength": 50000000
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "mediaType": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "text/markdown"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "text/plain"
+                        ]
+                      }
+                    ],
+                    "default": "text/markdown"
+                  },
+                  "filename": {
+                    "type": "string",
+                    "maxLength": 255
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "title",
+                    "filename",
+                    "mediaType",
+                    "sizeBytes",
+                    "sha256",
+                    "status",
+                    "error",
+                    "attempts",
+                    "stats",
+                    "embeddingModel",
+                    "createdAt",
+                    "updatedAt",
+                    "readyAt"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "filename": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "mediaType": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "text/markdown"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "text/plain"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "application/pdf"
+                          ]
+                        }
+                      ]
+                    },
+                    "sizeBytes": {
+                      "type": "integer"
+                    },
+                    "sha256": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "queued"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "processing"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ready"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "failed"
+                          ]
+                        }
+                      ],
+                      "description": "queued -> processing -> ready | failed"
+                    },
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "code",
+                            "message",
+                            "retryable"
+                          ],
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "description": "e.g. EMPTY_DOCUMENT, INVALID_ENCODING, PDF_ENCRYPTED, EMBEDDING_FAILED"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "retryable": {
+                              "type": "boolean",
+                              "description": "true when POST /v1/documents/{id}/retry may succeed"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "attempts": {
+                      "type": "integer",
+                      "description": "Processing attempts of the current run"
+                    },
+                    "stats": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "characters",
+                            "pages",
+                            "chunks"
+                          ],
+                          "properties": {
+                            "characters": {
+                              "type": "integer"
+                            },
+                            "pages": {
+                              "anyOf": [
+                                {
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "chunks": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "embeddingModel": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "readyAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "List documents, newest first",
+        "tags": [
+          "documents"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "in": "query",
+            "name": "limit",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "cursor",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "title",
+                          "filename",
+                          "mediaType",
+                          "sizeBytes",
+                          "sha256",
+                          "status",
+                          "error",
+                          "attempts",
+                          "stats",
+                          "embeddingModel",
+                          "createdAt",
+                          "updatedAt",
+                          "readyAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "filename": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "mediaType": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "text/markdown"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "text/plain"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "application/pdf"
+                                ]
+                              }
+                            ]
+                          },
+                          "sizeBytes": {
+                            "type": "integer"
+                          },
+                          "sha256": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "queued"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "processing"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "ready"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "failed"
+                                ]
+                              }
+                            ],
+                            "description": "queued -> processing -> ready | failed"
+                          },
+                          "error": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "code",
+                                  "message",
+                                  "retryable"
+                                ],
+                                "properties": {
+                                  "code": {
+                                    "type": "string",
+                                    "description": "e.g. EMPTY_DOCUMENT, INVALID_ENCODING, PDF_ENCRYPTED, EMBEDDING_FAILED"
+                                  },
+                                  "message": {
+                                    "type": "string"
+                                  },
+                                  "retryable": {
+                                    "type": "boolean",
+                                    "description": "true when POST /v1/documents/{id}/retry may succeed"
+                                  }
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "attempts": {
+                            "type": "integer",
+                            "description": "Processing attempts of the current run"
+                          },
+                          "stats": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "characters",
+                                  "pages",
+                                  "chunks"
+                                ],
+                                "properties": {
+                                  "characters": {
+                                    "type": "integer"
+                                  },
+                                  "pages": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "chunks": {
+                                    "type": "integer"
+                                  }
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "embeddingModel": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "readyAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "Pass as ?cursor= to get the next page"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/documents/{documentId}": {
+      "get": {
+        "summary": "Get a document and its processing status",
+        "tags": [
+          "documents"
+        ],
+        "description": "While `status` is `queued` or `processing`, the response carries `Retry-After: 1`.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "documentId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "title",
+                    "filename",
+                    "mediaType",
+                    "sizeBytes",
+                    "sha256",
+                    "status",
+                    "error",
+                    "attempts",
+                    "stats",
+                    "embeddingModel",
+                    "createdAt",
+                    "updatedAt",
+                    "readyAt"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "filename": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "mediaType": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "text/markdown"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "text/plain"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "application/pdf"
+                          ]
+                        }
+                      ]
+                    },
+                    "sizeBytes": {
+                      "type": "integer"
+                    },
+                    "sha256": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "queued"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "processing"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ready"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "failed"
+                          ]
+                        }
+                      ],
+                      "description": "queued -> processing -> ready | failed"
+                    },
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "code",
+                            "message",
+                            "retryable"
+                          ],
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "description": "e.g. EMPTY_DOCUMENT, INVALID_ENCODING, PDF_ENCRYPTED, EMBEDDING_FAILED"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "retryable": {
+                              "type": "boolean",
+                              "description": "true when POST /v1/documents/{id}/retry may succeed"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "attempts": {
+                      "type": "integer",
+                      "description": "Processing attempts of the current run"
+                    },
+                    "stats": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "characters",
+                            "pages",
+                            "chunks"
+                          ],
+                          "properties": {
+                            "characters": {
+                              "type": "integer"
+                            },
+                            "pages": {
+                              "anyOf": [
+                                {
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "chunks": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "embeddingModel": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "readyAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a document with its chunks, chats and messages",
+        "tags": [
+          "documents"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "documentId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          },
+          "400": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/documents/{documentId}/content": {
+      "get": {
+        "summary": "Canonical text of a ready document",
+        "tags": [
+          "documents"
+        ],
+        "description": "Use it to show the document and highlight citations by their `start`/`end` offsets.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "documentId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "documentId",
+                    "text",
+                    "pages"
+                  ],
+                  "properties": {
+                    "documentId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "Canonical text. Citation and chunk offsets are UTF-16 indices into this string."
+                    },
+                    "pages": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "page",
+                              "start",
+                              "end"
+                            ],
+                            "properties": {
+                              "page": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "start": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "end": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            }
+                          },
+                          "description": "PDF only: character range of each page"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/documents/{documentId}/chunks": {
+      "get": {
+        "summary": "How the document was split for search (inspection and debugging)",
+        "tags": [
+          "documents"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            },
+            "in": "query",
+            "name": "limit",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "in": "query",
+            "name": "offset",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "documentId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "ordinal",
+                          "start",
+                          "end",
+                          "section",
+                          "pageStart",
+                          "pageEnd",
+                          "tokenEstimate",
+                          "text"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "ordinal": {
+                            "type": "integer"
+                          },
+                          "start": {
+                            "type": "integer"
+                          },
+                          "end": {
+                            "type": "integer"
+                          },
+                          "section": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "pageStart": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "pageEnd": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "tokenEstimate": {
+                            "type": "integer"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/documents/{documentId}/retry": {
+      "post": {
+        "summary": "Process a failed document again",
+        "tags": [
+          "documents"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "documentId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "title",
+                    "filename",
+                    "mediaType",
+                    "sizeBytes",
+                    "sha256",
+                    "status",
+                    "error",
+                    "attempts",
+                    "stats",
+                    "embeddingModel",
+                    "createdAt",
+                    "updatedAt",
+                    "readyAt"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "filename": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "mediaType": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "text/markdown"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "text/plain"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "application/pdf"
+                          ]
+                        }
+                      ]
+                    },
+                    "sizeBytes": {
+                      "type": "integer"
+                    },
+                    "sha256": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "queued"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "processing"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ready"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "failed"
+                          ]
+                        }
+                      ],
+                      "description": "queued -> processing -> ready | failed"
+                    },
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "code",
+                            "message",
+                            "retryable"
+                          ],
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "description": "e.g. EMPTY_DOCUMENT, INVALID_ENCODING, PDF_ENCRYPTED, EMBEDDING_FAILED"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "retryable": {
+                              "type": "boolean",
+                              "description": "true when POST /v1/documents/{id}/retry may succeed"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "attempts": {
+                      "type": "integer",
+                      "description": "Processing attempts of the current run"
+                    },
+                    "stats": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "characters",
+                            "pages",
+                            "chunks"
+                          ],
+                          "properties": {
+                            "characters": {
+                              "type": "integer"
+                            },
+                            "pages": {
+                              "anyOf": [
+                                {
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "chunks": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "embeddingModel": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "readyAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/documents/{documentId}/chats": {
+      "post": {
+        "summary": "Start a chat about a document",
+        "tags": [
+          "chats"
+        ],
+        "description": "The body is optional. A chat can be created before the document is ready.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "documentId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "documentId",
+                    "title",
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "documentId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "title": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "List the chats about a document, newest first",
+        "tags": [
+          "chats"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "documentId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "documentId",
+                          "title",
+                          "createdAt",
+                          "updatedAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "documentId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "title": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/chats/{chatId}": {
+      "get": {
+        "summary": "A chat with all its messages and citations",
+        "tags": [
+          "chats"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "chatId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "documentId",
+                    "title",
+                    "createdAt",
+                    "updatedAt",
+                    "messages"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "documentId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "title": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "messages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "chatId",
+                          "role",
+                          "status",
+                          "content",
+                          "answerStatus",
+                          "citations",
+                          "error",
+                          "meta",
+                          "createdAt",
+                          "completedAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "chatId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "role": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "user"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "assistant"
+                                ]
+                              }
+                            ]
+                          },
+                          "status": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "pending"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "streaming"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "complete"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "failed"
+                                ]
+                              }
+                            ],
+                            "description": "User messages are always complete"
+                          },
+                          "content": {
+                            "type": "string",
+                            "description": "Markdown. Assistant answers contain [^n] citation markers"
+                          },
+                          "answerStatus": {
+                            "anyOf": [
+                              {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "answered"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "not_found"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "unverified"
+                                    ]
+                                  }
+                                ],
+                                "description": "answered: grounded with verified quotes; not_found: the document does not answer the question; unverified: no quote could be verified"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "citations": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "marker",
+                                "quote",
+                                "start",
+                                "end",
+                                "chunkId",
+                                "section",
+                                "pageStart",
+                                "pageEnd",
+                                "matchType"
+                              ],
+                              "properties": {
+                                "marker": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "Shown in the answer text as [^marker]"
+                                },
+                                "quote": {
+                                  "type": "string",
+                                  "description": "Exact document text: equals text.slice(start, end) of GET /v1/documents/{id}/content"
+                                },
+                                "start": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "UTF-16 offset into the canonical document text"
+                                },
+                                "end": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "chunkId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "uuid"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "section": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "Heading breadcrumb, e.g. [\"4 Experiments\", \"4.1 Data\"]"
+                                },
+                                "pageStart": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "pageEnd": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "matchType": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "exact"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "normalized"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "fuzzy"
+                                      ]
+                                    }
+                                  ],
+                                  "description": "How the quote was located: exact substring, after folding case/quotes/whitespace, or strict fuzzy"
+                                }
+                              }
+                            }
+                          },
+                          "error": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "code",
+                                  "message",
+                                  "retryable"
+                                ],
+                                "properties": {
+                                  "code": {
+                                    "type": "string"
+                                  },
+                                  "message": {
+                                    "type": "string"
+                                  },
+                                  "retryable": {
+                                    "type": "boolean"
+                                  }
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "meta": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "provider",
+                                  "model",
+                                  "retrievalQuery",
+                                  "droppedQuotes",
+                                  "usage"
+                                ],
+                                "properties": {
+                                  "provider": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "model": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "retrievalQuery": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "Search query used (follow-ups are rewritten)"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "droppedQuotes": {
+                                    "type": "integer",
+                                    "description": "Quotes the model produced that could not be verified"
+                                  },
+                                  "usage": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "inputTokens",
+                                          "outputTokens"
+                                        ],
+                                        "properties": {
+                                          "inputTokens": {
+                                            "type": "integer"
+                                          },
+                                          "outputTokens": {
+                                            "type": "integer"
+                                          },
+                                          "cacheReadInputTokens": {
+                                            "type": "integer"
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "completedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/chats/{chatId}/messages": {
+      "post": {
+        "summary": "Ask a question",
+        "tags": [
+          "messages"
+        ],
+        "description": "Stores the question and returns 202 with a pending assistant message. Open `streamUrl` with EventSource to receive the answer as it is produced, or poll `GET /v1/messages/{id}`. One answer at a time per chat (409 ANSWER_IN_PROGRESS).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "content"
+                ],
+                "properties": {
+                  "content": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100000,
+                    "description": "The question"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "chatId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "userMessage",
+                    "assistantMessage",
+                    "streamUrl"
+                  ],
+                  "properties": {
+                    "userMessage": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "chatId",
+                        "role",
+                        "status",
+                        "content",
+                        "answerStatus",
+                        "citations",
+                        "error",
+                        "meta",
+                        "createdAt",
+                        "completedAt"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "chatId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "role": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "user"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "assistant"
+                              ]
+                            }
+                          ]
+                        },
+                        "status": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "pending"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "streaming"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "complete"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "failed"
+                              ]
+                            }
+                          ],
+                          "description": "User messages are always complete"
+                        },
+                        "content": {
+                          "type": "string",
+                          "description": "Markdown. Assistant answers contain [^n] citation markers"
+                        },
+                        "answerStatus": {
+                          "anyOf": [
+                            {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "answered"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not_found"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "unverified"
+                                  ]
+                                }
+                              ],
+                              "description": "answered: grounded with verified quotes; not_found: the document does not answer the question; unverified: no quote could be verified"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "citations": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "marker",
+                              "quote",
+                              "start",
+                              "end",
+                              "chunkId",
+                              "section",
+                              "pageStart",
+                              "pageEnd",
+                              "matchType"
+                            ],
+                            "properties": {
+                              "marker": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "description": "Shown in the answer text as [^marker]"
+                              },
+                              "quote": {
+                                "type": "string",
+                                "description": "Exact document text: equals text.slice(start, end) of GET /v1/documents/{id}/content"
+                              },
+                              "start": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "UTF-16 offset into the canonical document text"
+                              },
+                              "end": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "chunkId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "section": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "Heading breadcrumb, e.g. [\"4 Experiments\", \"4.1 Data\"]"
+                              },
+                              "pageStart": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "pageEnd": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "matchType": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "exact"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "normalized"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "fuzzy"
+                                    ]
+                                  }
+                                ],
+                                "description": "How the quote was located: exact substring, after folding case/quotes/whitespace, or strict fuzzy"
+                              }
+                            }
+                          }
+                        },
+                        "error": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "code",
+                                "message",
+                                "retryable"
+                              ],
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "meta": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "provider",
+                                "model",
+                                "retrievalQuery",
+                                "droppedQuotes",
+                                "usage"
+                              ],
+                              "properties": {
+                                "provider": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "model": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "retrievalQuery": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "Search query used (follow-ups are rewritten)"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "droppedQuotes": {
+                                  "type": "integer",
+                                  "description": "Quotes the model produced that could not be verified"
+                                },
+                                "usage": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "inputTokens",
+                                        "outputTokens"
+                                      ],
+                                      "properties": {
+                                        "inputTokens": {
+                                          "type": "integer"
+                                        },
+                                        "outputTokens": {
+                                          "type": "integer"
+                                        },
+                                        "cacheReadInputTokens": {
+                                          "type": "integer"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "completedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "assistantMessage": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "chatId",
+                        "role",
+                        "status",
+                        "content",
+                        "answerStatus",
+                        "citations",
+                        "error",
+                        "meta",
+                        "createdAt",
+                        "completedAt"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "chatId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "role": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "user"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "assistant"
+                              ]
+                            }
+                          ]
+                        },
+                        "status": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "pending"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "streaming"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "complete"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "failed"
+                              ]
+                            }
+                          ],
+                          "description": "User messages are always complete"
+                        },
+                        "content": {
+                          "type": "string",
+                          "description": "Markdown. Assistant answers contain [^n] citation markers"
+                        },
+                        "answerStatus": {
+                          "anyOf": [
+                            {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "answered"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not_found"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "unverified"
+                                  ]
+                                }
+                              ],
+                              "description": "answered: grounded with verified quotes; not_found: the document does not answer the question; unverified: no quote could be verified"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "citations": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "marker",
+                              "quote",
+                              "start",
+                              "end",
+                              "chunkId",
+                              "section",
+                              "pageStart",
+                              "pageEnd",
+                              "matchType"
+                            ],
+                            "properties": {
+                              "marker": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "description": "Shown in the answer text as [^marker]"
+                              },
+                              "quote": {
+                                "type": "string",
+                                "description": "Exact document text: equals text.slice(start, end) of GET /v1/documents/{id}/content"
+                              },
+                              "start": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "UTF-16 offset into the canonical document text"
+                              },
+                              "end": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "chunkId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "section": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "Heading breadcrumb, e.g. [\"4 Experiments\", \"4.1 Data\"]"
+                              },
+                              "pageStart": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "pageEnd": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "matchType": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "exact"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "normalized"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "fuzzy"
+                                    ]
+                                  }
+                                ],
+                                "description": "How the quote was located: exact substring, after folding case/quotes/whitespace, or strict fuzzy"
+                              }
+                            }
+                          }
+                        },
+                        "error": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "code",
+                                "message",
+                                "retryable"
+                              ],
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "meta": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "provider",
+                                "model",
+                                "retrievalQuery",
+                                "droppedQuotes",
+                                "usage"
+                              ],
+                              "properties": {
+                                "provider": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "model": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "retrievalQuery": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "Search query used (follow-ups are rewritten)"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "droppedQuotes": {
+                                  "type": "integer",
+                                  "description": "Quotes the model produced that could not be verified"
+                                },
+                                "usage": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "inputTokens",
+                                        "outputTokens"
+                                      ],
+                                      "properties": {
+                                        "inputTokens": {
+                                          "type": "integer"
+                                        },
+                                        "outputTokens": {
+                                          "type": "integer"
+                                        },
+                                        "cacheReadInputTokens": {
+                                          "type": "integer"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "completedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "streamUrl": {
+                      "type": "string",
+                      "description": "Open with EventSource (GET) to receive the answer as it is produced"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/messages/{messageId}": {
+      "get": {
+        "summary": "A message: poll this to follow an answer without streaming",
+        "tags": [
+          "messages"
+        ],
+        "description": "While the answer is `pending` or `streaming`, the response carries `Retry-After: 1`.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "messageId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "chatId",
+                    "role",
+                    "status",
+                    "content",
+                    "answerStatus",
+                    "citations",
+                    "error",
+                    "meta",
+                    "createdAt",
+                    "completedAt"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "chatId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "role": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "user"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "assistant"
+                          ]
+                        }
+                      ]
+                    },
+                    "status": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "pending"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "streaming"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "complete"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "failed"
+                          ]
+                        }
+                      ],
+                      "description": "User messages are always complete"
+                    },
+                    "content": {
+                      "type": "string",
+                      "description": "Markdown. Assistant answers contain [^n] citation markers"
+                    },
+                    "answerStatus": {
+                      "anyOf": [
+                        {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "answered"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "not_found"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "unverified"
+                              ]
+                            }
+                          ],
+                          "description": "answered: grounded with verified quotes; not_found: the document does not answer the question; unverified: no quote could be verified"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "citations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "marker",
+                          "quote",
+                          "start",
+                          "end",
+                          "chunkId",
+                          "section",
+                          "pageStart",
+                          "pageEnd",
+                          "matchType"
+                        ],
+                        "properties": {
+                          "marker": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "Shown in the answer text as [^marker]"
+                          },
+                          "quote": {
+                            "type": "string",
+                            "description": "Exact document text: equals text.slice(start, end) of GET /v1/documents/{id}/content"
+                          },
+                          "start": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "UTF-16 offset into the canonical document text"
+                          },
+                          "end": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "chunkId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "section": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "Heading breadcrumb, e.g. [\"4 Experiments\", \"4.1 Data\"]"
+                          },
+                          "pageStart": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "pageEnd": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "matchType": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "exact"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "normalized"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "fuzzy"
+                                ]
+                              }
+                            ],
+                            "description": "How the quote was located: exact substring, after folding case/quotes/whitespace, or strict fuzzy"
+                          }
+                        }
+                      }
+                    },
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "code",
+                            "message",
+                            "retryable"
+                          ],
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "retryable": {
+                              "type": "boolean"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "meta": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "provider",
+                            "model",
+                            "retrievalQuery",
+                            "droppedQuotes",
+                            "usage"
+                          ],
+                          "properties": {
+                            "provider": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "model": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "retrievalQuery": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "description": "Search query used (follow-ups are rewritten)"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "droppedQuotes": {
+                              "type": "integer",
+                              "description": "Quotes the model produced that could not be verified"
+                            },
+                            "usage": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "inputTokens",
+                                    "outputTokens"
+                                  ],
+                                  "properties": {
+                                    "inputTokens": {
+                                      "type": "integer"
+                                    },
+                                    "outputTokens": {
+                                      "type": "integer"
+                                    },
+                                    "cacheReadInputTokens": {
+                                      "type": "integer"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "completedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/messages/{messageId}/retry": {
+      "post": {
+        "summary": "Regenerate a failed answer (the latest answer of its chat only)",
+        "tags": [
+          "messages"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "messageId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "assistantMessage",
+                    "streamUrl"
+                  ],
+                  "properties": {
+                    "assistantMessage": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "chatId",
+                        "role",
+                        "status",
+                        "content",
+                        "answerStatus",
+                        "citations",
+                        "error",
+                        "meta",
+                        "createdAt",
+                        "completedAt"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "chatId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "role": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "user"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "assistant"
+                              ]
+                            }
+                          ]
+                        },
+                        "status": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "pending"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "streaming"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "complete"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "failed"
+                              ]
+                            }
+                          ],
+                          "description": "User messages are always complete"
+                        },
+                        "content": {
+                          "type": "string",
+                          "description": "Markdown. Assistant answers contain [^n] citation markers"
+                        },
+                        "answerStatus": {
+                          "anyOf": [
+                            {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "answered"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not_found"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "unverified"
+                                  ]
+                                }
+                              ],
+                              "description": "answered: grounded with verified quotes; not_found: the document does not answer the question; unverified: no quote could be verified"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "citations": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "marker",
+                              "quote",
+                              "start",
+                              "end",
+                              "chunkId",
+                              "section",
+                              "pageStart",
+                              "pageEnd",
+                              "matchType"
+                            ],
+                            "properties": {
+                              "marker": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "description": "Shown in the answer text as [^marker]"
+                              },
+                              "quote": {
+                                "type": "string",
+                                "description": "Exact document text: equals text.slice(start, end) of GET /v1/documents/{id}/content"
+                              },
+                              "start": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "UTF-16 offset into the canonical document text"
+                              },
+                              "end": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "chunkId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "section": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "Heading breadcrumb, e.g. [\"4 Experiments\", \"4.1 Data\"]"
+                              },
+                              "pageStart": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "pageEnd": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "matchType": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "exact"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "normalized"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "fuzzy"
+                                    ]
+                                  }
+                                ],
+                                "description": "How the quote was located: exact substring, after folding case/quotes/whitespace, or strict fuzzy"
+                              }
+                            }
+                          }
+                        },
+                        "error": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "code",
+                                "message",
+                                "retryable"
+                              ],
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "meta": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "provider",
+                                "model",
+                                "retrievalQuery",
+                                "droppedQuotes",
+                                "usage"
+                              ],
+                              "properties": {
+                                "provider": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "model": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "retrievalQuery": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "Search query used (follow-ups are rewritten)"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "droppedQuotes": {
+                                  "type": "integer",
+                                  "description": "Quotes the model produced that could not be verified"
+                                },
+                                "usage": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "inputTokens",
+                                        "outputTokens"
+                                      ],
+                                      "properties": {
+                                        "inputTokens": {
+                                          "type": "integer"
+                                        },
+                                        "outputTokens": {
+                                          "type": "integer"
+                                        },
+                                        "cacheReadInputTokens": {
+                                          "type": "integer"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "completedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "streamUrl": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/messages/{messageId}/stream": {
+      "get": {
+        "summary": "Server-Sent Events stream of an answer",
+        "tags": [
+          "messages"
+        ],
+        "description": "Events: `status`, `delta`, `citation`, `done` (final message), `error`. Every event has an `id`; reconnect with the `Last-Event-ID` header to resume without duplicates. Works for finished answers too (replay). See docs/INTEGRATION.md.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "messageId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "text/event-stream",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "description": "text/event-stream"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Every error response uses this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Stable machine-readable code, e.g. DOCUMENT_NOT_READY"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable explanation"
+                        },
+                        "details": {}
+                      }
+                    }
+                  },
+                  "description": "Every error response uses this envelope."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "documents",
+      "description": "Upload documents and follow their preparation"
+    },
+    {
+      "name": "chats",
+      "description": "Conversations about one document"
+    },
+    {
+      "name": "messages",
+      "description": "Questions, answers and answer streams"
+    },
+    {
+      "name": "ops",
+      "description": "Health checks"
+    }
+  ],
+  "servers": [
+    {
+      "url": "http://localhost:3000",
+      "description": "Local (docker compose)"
+    }
+  ]
+}
