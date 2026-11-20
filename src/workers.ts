@@ -3,14 +3,20 @@ import type { Container } from './container.js';
 import { createRedis } from './queue/redis.js';
 import { createEmbedder, type Embedder } from './retrieval/embeddings/embedder.js';
 import { createIngestionWorker } from './ingestion/worker.js';
+import { createAnswerWorker } from './answering/worker.js';
+import { createChatModel } from './answering/llm/factory.js';
+import type { ChatModel } from './answering/llm/chat-model.js';
 
 export interface WorkerOverrides {
   /** Replace the configured embedder (tests inject failing or fake ones). `null` disables vectors. */
   embedder?: Embedder | null;
+  /** Replace the configured language model (tests inject scripted or slow ones). */
+  chatModel?: ChatModel;
 }
 
 export interface RunningWorkers {
   embedder: Embedder | null;
+  chatModel: ChatModel;
   close(): Promise<void>;
 }
 
@@ -23,7 +29,11 @@ export function startWorkers(container: Container, overrides: WorkerOverrides = 
   const blocking = createRedis(config.redisUrl, 'blocking', 'worker-blocking');
   blocking.on('error', (err) => logger.warn({ err: err.message }, 'redis worker connection error'));
 
-  const workers: Worker[] = [createIngestionWorker({ pool, embedder, config, logger }, blocking)];
+  const chatModel = overrides.chatModel ?? createChatModel(config);
+  const workers: Worker[] = [
+    createIngestionWorker({ pool, embedder, config, logger }, blocking),
+    createAnswerWorker({ pool, redis: container.redis, chatModel, embedder, config, logger }, blocking),
+  ];
   for (const worker of workers) {
     worker.on('error', (err) => logger.error({ err, queue: worker.name }, 'worker error'));
   }
@@ -34,6 +44,7 @@ export function startWorkers(container: Container, overrides: WorkerOverrides = 
 
   return {
     embedder,
+    chatModel,
     async close() {
       // Lets in-flight jobs finish; BullMQ re-queues anything still running if we are killed.
       await Promise.allSettled(workers.map((w) => w.close()));

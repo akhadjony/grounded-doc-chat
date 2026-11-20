@@ -22,7 +22,12 @@ export class FakeChatModel implements ChatModel {
   constructor(private readonly options: { tokenDelayMs?: number } = {}) {}
 
   async *streamAnswer(request: AnswerRequest): AsyncIterable<ModelEvent> {
-    const best = bestSentences(request.question, request.passages);
+    // Like a model reading the conversation: a short follow-up ("and how many documents?") is
+    // understood together with the previous question.
+    const previous = [...request.history].reverse().find((t) => t.role === 'user')?.content ?? '';
+    const question =
+      contentWords(request.question).size < 3 ? `${previous} ${request.question}` : request.question;
+    const best = bestSentences(question, request.passages);
     if (best.length === 0) {
       yield* this.words(
         `${NOT_FOUND_SENTINEL} The document does not appear to cover this question.`,

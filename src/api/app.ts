@@ -20,6 +20,8 @@ import { registerAuth } from './auth.js';
 import { registerErrorHandling } from './error-handler.js';
 import { healthRoutes } from './routes/health.js';
 import { documentRoutes } from './routes/documents.js';
+import { chatRoutes } from './routes/chats.js';
+import { messageRoutes } from './routes/messages.js';
 
 export type App = FastifyInstance<
   RawServerDefault,
@@ -87,6 +89,8 @@ export async function buildApp(deps: AppDeps): Promise<App> {
 
   await app.register(healthRoutes, { pool: deps.pool, redis: deps.redis });
   await app.register(documentRoutes, deps);
+  await app.register(chatRoutes, deps);
+  await app.register(messageRoutes, deps);
 
   return app;
 }

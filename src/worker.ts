@@ -8,6 +8,7 @@ const workers = startWorkers(container);
 container.logger.info(
   {
     llm: config.llm.provider,
+    llmModel: workers.chatModel.model,
     embeddings: config.embeddings.provider,
     model: workers.embedder?.model ?? null,
   },

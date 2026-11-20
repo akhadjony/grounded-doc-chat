@@ -4,7 +4,7 @@ import { AppError, Errors } from '../../errors.js';
 import { deleteDocument, findDocument, getDocumentContent, listDocuments } from '../../db/documents.repo.js';
 import { listChunks } from '../../db/chunks.repo.js';
 import { createDocument, retryDocument, type DocumentServiceDeps } from '../../ingestion/service.js';
-import { toChunkDto, toDocumentDto } from '../dto.js';
+import { toChunkDto, toDocumentDto } from '../../dto.js';
 import {
   ChunkList,
   CreateDocumentJson,
