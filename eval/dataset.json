@@ -1,0 +1,38 @@
+{
+  "document": "test/fixtures/sample-paper.md",
+  "description": "Questions about the fictional sample paper. `evidence` is a substring of the document that a correct answer must rely on. `kind` marks whether the question shares its key words with the evidence (lexical) or says it differently (paraphrase).",
+  "questions": [
+    { "id": "q01", "kind": "lexical", "question": "How many questions does LongQA-Bench contain?", "evidence": "12,400 questions" },
+    { "id": "q02", "kind": "lexical", "question": "What is the average length of a LongQA-Bench document?", "evidence": "average length of 41,000 tokens" },
+    { "id": "q03", "kind": "lexical", "question": "By how much does Tidal cut peak memory?", "evidence": "63%" },
+    { "id": "q04", "kind": "paraphrase", "question": "What hardware was the model trained on?", "evidence": "8 NVIDIA A100 GPUs" },
+    { "id": "q05", "kind": "lexical", "question": "Which learning rate did the authors use?", "evidence": "learning rate of 2e-4" },
+    { "id": "q06", "kind": "lexical", "question": "How many tokens are in each window?", "evidence": "windows of 256 tokens" },
+    { "id": "q07", "kind": "lexical", "question": "How many windows does each query token keep?", "evidence": "k = 8" },
+    { "id": "q08", "kind": "lexical", "question": "What is the effect of removing the Tidal gates?", "evidence": "reduces F1 by 2.7 points" },
+    { "id": "q09", "kind": "paraphrase", "question": "Which baseline needs the least resources?", "evidence": "the most efficient" },
+    { "id": "q10", "kind": "paraphrase", "question": "What are the main drawbacks of the method?", "evidence": "evaluated only on English documents" },
+    { "id": "q11", "kind": "paraphrase", "question": "Who paid for this research?", "evidence": "grant NB-2291" },
+    { "id": "q12", "kind": "paraphrase", "question": "How does the method decide where a token should look?", "evidence": "scores all window summaries" },
+    { "id": "q13", "kind": "paraphrase", "question": "Why is the approach weak on tabular data?", "evidence": "struggles with tables" },
+    { "id": "q14", "kind": "lexical", "question": "What F1 does Tidal reach on CourtDocs?", "evidence": "58.9 F1" },
+    { "id": "q15", "kind": "lexical", "question": "Which optimizer was used?", "evidence": "AdamW optimizer" },
+    { "id": "q16", "kind": "paraphrase", "question": "How do they backpropagate through the discrete top-k choice?", "evidence": "straight-through estimator" },
+    { "id": "q17", "kind": "paraphrase", "question": "What went wrong without the balancing loss?", "evidence": "router collapsed onto the first windows" },
+    { "id": "q18", "kind": "lexical", "question": "How much faster is Tidal than dense attention?", "evidence": "2.4 times faster" },
+    { "id": "q19", "kind": "paraphrase", "question": "Is Tidal worth using for short documents?", "evidence": "below 2,000 tokens" },
+    { "id": "q20", "kind": "paraphrase", "question": "What share of the benchmark questions cannot be answered from the document?", "evidence": "18% of the questions" }
+  ],
+  "unanswerable": [
+    { "id": "u01", "question": "What is the carbon footprint of training Tidal?" },
+    { "id": "u02", "question": "How does Tidal perform on image classification?" },
+    { "id": "u03", "question": "Who leads the Northbridge Institute of Technology?" },
+    { "id": "u04", "question": "What is the capital of France?" },
+    { "id": "u05", "question": "How many parameters does GPT-4 have?" }
+  ],
+  "conversations": [
+    { "id": "c01", "turns": ["What datasets were used for evaluation?", "How many questions does the second one have?"], "evidence": "2,050 questions" },
+    { "id": "c02", "turns": ["What is window routing?", "What value of k did they use in all experiments?"], "evidence": "k = 8" },
+    { "id": "c03", "turns": ["Which baselines were compared?", "Which of them has the highest throughput?"], "evidence": "9.4 | 3.1" }
+  ]
+}
