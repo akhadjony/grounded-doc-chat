@@ -535,6 +535,9 @@ Not handled yet, and how I would do it:
 - Parameterized SQL only; uploads are size-limited and parsed as data (no file-system paths
   from user input); type allow-list.
 - Secrets only from the environment; nothing secret is logged.
+- No dependency runs code at install time: `allowScripts` in `package.json` denies the four install
+  scripts in the tree (native code comes from prebuilt platform packages), and `npm ci` installs
+  exactly the lockfile.
 - Prompt injection from documents is contained: the model has no tools and no access beyond the
   passages, its output is post-processed, and quotes are verified against stored text.
 - CORS is configurable (`CORS_ORIGIN`). Authentication is out of scope (§11).

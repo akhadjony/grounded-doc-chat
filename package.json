@@ -57,5 +57,11 @@
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.73.0",
     "vitest": "^5.1.1"
+  },
+  "allowScripts": {
+    "esbuild": false,
+    "msgpackr-extract": false,
+    "onnxruntime-node": false,
+    "protobufjs": false
   }
 }
