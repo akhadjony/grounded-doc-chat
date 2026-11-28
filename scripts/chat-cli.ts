@@ -7,9 +7,9 @@
  *
  * Commands: /new starts a new chat, /sources toggles quotes, /quit exits.
  */
-import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { ApiClient, formatAnswer } from './lib/client.js';
+import { createLineReader } from './lib/line-reader.js';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -40,10 +40,10 @@ async function main(): Promise<void> {
   let chatId = await api.createChat(documentId);
   let showSources = true;
   console.log(dim('Ask a question. /new = new chat, /sources = toggle quotes, /quit = exit.\n'));
-  const rl = createInterface({ input: process.stdin, terminal: process.stdin.isTTY });
+  const rl = createLineReader(process.stdin, process.stdout);
   // Iterating lines (instead of rl.question) buffers input that arrives while an answer is
   // streaming, so piping questions in works as well as typing them.
-  process.stdout.write('> ');
+  rl.prompt();
   for await (const line of rl) {
     const question = line.trim();
     if (question === '/quit') break;
@@ -73,7 +73,7 @@ async function main(): Promise<void> {
         console.log(dim(`${(result.msTotal / 1000).toFixed(1)} s · ${message.meta?.model ?? ''}\n`));
       }
     }
-    process.stdout.write('> ');
+    rl.prompt();
   }
   rl.close();
 }
