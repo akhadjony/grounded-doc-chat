@@ -132,6 +132,17 @@ Grouped by the safety net that caught them, because that is the useful lesson.
     install scripts explicitly instead (none is needed: native code comes from prebuilt platform
     packages), which records the decision and silences npm's warning.
 
+### Caught by the human using it
+
+17. **Typing in the chat CLI showed nothing.** The terminal client had only ever been run with piped
+    input, which is how an agent drives it. In a real terminal, readline switched the terminal to raw
+    mode (its own echo off) but had no output stream to draw the keys on, so the prompt looked frozen
+    while questions were in fact being read. The user found it while preparing a demo. It was
+    reproduced in a pseudo-terminal, fixed by giving readline the output, and covered by a unit test
+    with a fake terminal. Re-checking piped input then caught a regression in that first fix: when
+    the input ended during an answer, the next prompt threw on the closed readline. The prompt is now
+    skipped once input has ended.
+
 ### Wrong tests, fixed without weakening them
 
 The agent also wrote tests whose expectations were wrong. AGENTS.md forbids silently weakening
@@ -164,5 +175,6 @@ Would change:
   all. A retrieval-eval threshold would be the next gate.
 - Look up every version, CI actions included, and test a fix with the tool that will run it before
   believing it (item 16).
+- Run interactive tools in a real (pseudo-)terminal, not only with piped input (item 17).
 - Ask a second agent (or a person) for an adversarial review of each slice. In this session,
   self-review and tests did that job.

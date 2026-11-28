@@ -17,7 +17,7 @@ tested; and how to check the system yourself.
 
 ## Results
 
-### Automated tests: 149 passing
+### Automated tests: 152 passing
 
 `npm test` runs both suites (~7 s). Unit tests need nothing running; integration tests need
 `docker compose up -d postgres redis`.
@@ -34,6 +34,7 @@ tested; and how to check the system yourself.
 | unit | `answering/openai-adapter.test.ts` | 4 | SSE body in 7-byte pieces, retries before streaming, 404/401 mapping |
 | unit | `answering/fake-model-and-rewrite.test.ts` | 6 | fake model behaviour; follow-up rewrite and its fallbacks |
 | unit | `retrieval/*.test.ts`, `config.test.ts` | 13 | rank fusion, embedders, configuration validation |
+| unit | `scripts/line-reader.test.ts` | 3 | chat CLI input: typed keys are drawn on a terminal (raw mode), piped lines are not echoed, no prompt after input ends |
 | integration | `repositories.test.ts` | 8 | owner scoping, cursor pagination, state machines, one-answer-in-flight constraint, citations |
 | integration | `ingestion.test.ts` | 11 | Markdown and PDF through the real queue; permanent failures without retries; transient failure → backoff → success; retries exhausted → `retryable` → manual retry; duplicate jobs; size limit; no-vector mode |
 | integration | `retrieval.test.ts` | 7 | lexical, vector and hybrid paths; document order; fallbacks; small-document fast path |
